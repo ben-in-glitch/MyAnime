@@ -28,8 +28,11 @@ This is a simple anime watch tracking project with a frontend built in HTML/CSS/
 
 ```text
 myAnime/
-├─ myanimeAPI.py      ← FastAPI app 
-├─ myanime.py         ← SQL functions
+├─ run.py             ← Uvicorn entry point
+├─ project/
+│  ├─ __init__.py
+│  ├─ main.py         ← FastAPI app
+│  └─ db.py           ← SQLite operations
 ├─ README.md
 ├─ .gitignore
 ├─ requirements.txt
@@ -60,7 +63,7 @@ pip install -r requirements.txt
 
 #### run
 ```bash
-uvicorn myanimeAPI:app --reload
+python run.py
 
 ```
 

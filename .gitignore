@@ -20,3 +20,5 @@ myanime.db
 
 # Logs
 *.log
+
+.vscode/

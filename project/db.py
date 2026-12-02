@@ -1,6 +1,7 @@
 import sqlite3, os
 from datetime import date
 from contextlib import contextmanager
+from pathlib import Path
 
 
 #2026-01-05
@@ -43,7 +44,7 @@ episode_log = '''CREATE TABLE IF NOT EXISTS episode_log (
 #----------------------------SQL Functions-----------------------------------
 class AnimeDB:
     def __init__(self):
-        self.db_path = "myanime.db"
+        self.db_path = Path(__file__).resolve().parents[1] / "myanime.db"
 
     @contextmanager
     def get_connection(self):
@@ -282,7 +283,11 @@ class AnimeDB:
                   f"LEFT JOIN episode_log e ON s.id = e.season_status_id ")
         if fields:
             select += " WHERE " + " AND ".join(fields)
-        select += " GROUP BY a.id, s.id ORDER BY s.air_year, CASE s.air_season WHEN 'winter' THEN 1 WHEN 'spring' THEN 2 WHEN 'summer' THEN 3 WHEN 'fall' THEN 4 ELSE 99 END, s.id"
+        if status =="finished":
+            select += " GROUP BY a.id, s.id ORDER BY MAX(e.watch_date) DESC"
+        else:
+            select += " GROUP BY a.id, s.id ORDER BY s.air_year DESC, CASE s.air_season WHEN 'winter' THEN 1 WHEN 'spring' THEN 2 WHEN 'summer' THEN 3 WHEN 'fall' THEN 4 ELSE 99 END, s.id"
+
         with self.get_connection() as conn:
             cur = conn.cursor()
             cur.execute(select, params)
