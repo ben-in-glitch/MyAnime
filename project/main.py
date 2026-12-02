@@ -1,15 +1,28 @@
-from myanime import AnimeDB
-from fastapi import FastAPI, Query,Body,HTTPException
-from datetime import date, datetime
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from .db import AnimeDB
+from fastapi import FastAPI, Query, Body
+from datetime import date
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Annotated,Literal
 from fastapi.staticfiles import StaticFiles
+from .validation import clean_text, parse_int, validate_input
+
+import project.anilist_request
 
 #2026-01-08
 
 db = AnimeDB()
-db.init_db()
-app = FastAPI()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init_db()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -20,9 +33,7 @@ app.add_middleware(
 
 StatusType = Literal["plan","next","watching","finished","quit"]
 # --------------------------------------index/set-up-----------------------------------------------
-# @app.get("/")
-# def index():
-#     return FileResponse("frontEnd/index.frontEnd")
+
 
 @app.post("/init")
 def init():
@@ -41,13 +52,15 @@ def anime():
     return db.lookup_anime()
 
 @app.post("/anime")
-def anime(body=Body(None)):
-    title = str(body["title"])
-    title_jp = str(body["title_jp"]) if body["title_jp"] else None
+def anime(body: dict = Body(...)):
+    title = clean_text(body.get("title"))
+    title_jp = clean_text(body.get("title_jp")) or None
+
     validate_input(title=title, title_jp=title_jp)
 
     add, anime_id = db.anime_get_or_create(title,title_jp)
     status = "anime created successfully" if add else f"{title} is already in your list"
+
     return {"status": status,
             "title": title,
             "title_jp": title_jp,
@@ -55,11 +68,13 @@ def anime(body=Body(None)):
 
 
 @app.patch("/anime/{anime_id}")
-def anime(body=Body(None)):
-    anime_id=body["anime_id"]
-    title = str(body["title"])
-    title_jp = body["title_jp"]
+def anime(body: dict = Body(...)):
+    anime_id = parse_int(body.get("anime_id"), "anime_id")
+    title = clean_text(body.get("title"))
+    title_jp = clean_text(body.get("title_jp"))
+
     validate_input(title=title, title_jp=title_jp)
+
     if db.anime_update(anime_id,title,title_jp):
         return {"status": "anime updated successfully"}
 
@@ -68,7 +83,9 @@ def anime(body=Body(None)):
 @app.delete("/anime/{anime_id}")
 def anime(anime_id:int):
     delete, anime_title = db.anime_delete(anime_id)
+
     status = f"{anime_title} was deleted successfully" if delete else "failed to delete anime"
+
     return {"status": status,
             "id":anime_id}
 # --------------------------------------season_status----------------------------------------------------
@@ -77,15 +94,18 @@ def season_status(anime_id:int):
     return db.lookup_season_status(anime_id=anime_id)
 
 @app.post("/anime/{anime_id}/seasons")
-def season_status(body = Body(None)):
-    anime_id: int =body["anime_id"]
-    post_season :str = str(body["season"])
-    status: str = body["status"] if body["status"] else "plan"
-    season_title: str = body["season_title"]
-    total_episodes: int = int(body["total_episodes"]) if body["total_episodes"] else 12
-    air_year: int = body["air_year"]
-    air_season: str = body["air_season"]
-    rate: int = int(body["rate"]) if body["rate"] else -1
+def season_status(body: dict = Body(...)):
+    anime_id = parse_int(body.get("anime_id"), "anime_id")
+    post_season = clean_text(body.get("season"))
+    status = clean_text(body.get("status")) or "plan"
+    season_title = clean_text(body.get("season_title"))
+    total_episodes = parse_int(body.get("total_episodes"), "total_episodes", default=12)
+    air_year = clean_text(body.get("air_year"))
+    if air_year:
+        air_year = parse_int(air_year, "air_year")
+    air_season = clean_text(body.get("air_season"))
+    rate = parse_int(body.get("rate"), "rate", default=-1)
+
     validate_input(get_season=post_season,status=status,season_title=season_title,total_episodes=total_episodes,air_year=air_year,air_season=air_season,rate=rate)
 
     add, season_status_id = db.season_status_get_or_create(anime_id,post_season,status,season_title,total_episodes,air_year,air_season,rate)
@@ -94,15 +114,17 @@ def season_status(body = Body(None)):
             "status": status}
 
 @app.patch("/seasons/{season_status_id}")
-def season_status(body=Body(None)):
-    season_status_id = body["season_status_id"]
-    update_season= str(body["season"])
-    status = body["status"] if body["status"] else None
-    season_title = body["season_title"]
-    total_episodes = int(body["total_episodes"]) if body["total_episodes"] else 12
-    air_year = body["air_year"]
-    air_season = body["air_season"]
-    rate = int(body["rate"]) if body["rate"] else -1
+def season_status(body: dict = Body(...)):
+    season_status_id = parse_int(body.get("season_status_id"), "season_status_id")
+    update_season = clean_text(body.get("season"))
+    status = clean_text(body.get("status")) or None
+    season_title = clean_text(body.get("season_title"))
+    total_episodes = parse_int(body.get("total_episodes"), "total_episodes", default=12)
+    air_year = clean_text(body.get("air_year"))
+    if air_year:
+        air_year = parse_int(air_year, "air_year")
+    air_season = clean_text(body.get("air_season"))
+    rate = parse_int(body.get("rate"), "rate", default=-1)
 
     validate_input(get_season=update_season,status=status,season_title=season_title,total_episodes=total_episodes,air_year=air_year,air_season=air_season,rate=rate)
 
@@ -123,7 +145,9 @@ def season_status(body=Body(None)):
 def season_status(season_status_id:int):
     delete, anime_info = db.season_status_delete(season_status_id)
     title, delete_season = anime_info if anime_info else (None,None)
+
     status = "season status deleted successfully" if delete else "failed to delete season status"
+
     return {"status": status,
             "season_status_id": season_status_id,
             "anime": title,
@@ -134,11 +158,11 @@ def episode_log(season_status_id:int):
     return db.lookup_episode_log(season_status_id)
 
 @app.post("/seasons/{seasons_status_id}/episodes")
-def episode_log(body = Body(None)):
-    season_status_id = body["season_status_id"]
-    post_episode = int(body["episode"])
-    title = body["title"] if body["title"] else str(post_episode)
-    watch_date = body["watch_date"] if body["watch_date"] else date.today().isoformat()
+def episode_log(body: dict = Body(...)):
+    season_status_id = parse_int(body.get("season_status_id"), "season_status_id")
+    post_episode = parse_int(body.get("episode"), "episode")
+    title = clean_text(body.get("title")) or str(post_episode)
+    watch_date = clean_text(body.get("watch_date")) or date.today().isoformat()
 
     validate_input(episodes=post_episode,episode_title=title,watch_date=watch_date)
 
@@ -154,11 +178,12 @@ def episode_log(body = Body(None)):
 
 
 @app.patch("/episodes/{episode_id}")
-def episode_log(body=Body(None)):
-    episode_id = body["episode_id"]
-    update_episode = int(body["episode"])
-    episode_title = body["episode_title"]
-    watch_date = body["watch_date"] if body["watch_date"] else date.today().isoformat()
+def episode_log(body: dict = Body(...)):
+    episode_id = parse_int(body.get("episode_id"), "episode_id")
+    update_episode = parse_int(body.get("episode"), "episode")
+    episode_title = clean_text(body.get("episode_title"))
+    watch_date = clean_text(body.get("watch_date")) or date.today().isoformat()
+
     validate_input(episodes=update_episode,episode_title=episode_title,watch_date=watch_date)
 
     update = db.episode_log_update(pk=episode_id,episode=update_episode,episode_title=episode_title,watch_date=watch_date)
@@ -172,7 +197,9 @@ def episode_log(body=Body(None)):
 def episode_log(episode_id:int):
     delete,episode_info = db.episode_log_delete(episode_id)
     title, delete_season,delete_episode, episode_title = episode_info if episode_info else (None,None,None,None)
+    
     status = "episode log deleted successfully" if delete else "failed to delete episode log"
+
     return {"status": status,
             "title": title,
             "season": delete_season,
@@ -193,6 +220,7 @@ def season_status(anime_id:int = None,
                   rate:int = None):
     status = status.lower() if status is not None else None
     air_season = air_season.lower() if air_season is not None else None
+    
     return db.lookup_season_status(anime_id,get_season,status,season_title,total_episodes,air_year,air_season,rate)
 
 @app.get("/lookup/episode_log")
@@ -231,50 +259,10 @@ def count(anime_id:int, season_status_id:int = None):
             "total_episodes": total,
             "watched_episodes": res}
 
-
-def validate_input(**kwargs):
-    if "title" in kwargs:
-        if not kwargs["title"] or len(kwargs["title"]) > 50:
-            raise HTTPException(status_code=400,detail="Too long title")
-    if "title_jp" in kwargs:
-        if kwargs["title_jp"] and len(kwargs["title_jp"]) > 50:
-            raise HTTPException(status_code=400,detail="Too long title")
-    if "season_title" in kwargs:
-        if kwargs["season_title"] and len(kwargs["season_title"]) > 50:
-            raise HTTPException(status_code=400,detail="Too long title")
-    if "episode_title" in kwargs:
-        if kwargs["episode_title"] and len(kwargs["episode_title"]) > 50:
-            raise HTTPException(status_code=400,detail="Too long title")
-    if "get_season" in kwargs:
-        if kwargs["get_season"] and len(kwargs["get_season"]) > 50:
-            raise HTTPException(status_code=400, detail="Season out of range")
-    if "air_year" in kwargs:
-        if kwargs["air_year"] not in(None,"") and not (1900<int(kwargs["air_year"])<2999):
-            raise HTTPException(status_code=400, detail="Invalid air_year")
-    if "air_season" in kwargs:
-        if kwargs["air_season"] and kwargs["air_season"] not in ("spring", "summer", "fall", "winter"):
-            raise HTTPException(status_code=400, detail="Invalid air_season")
-    if "rate" in kwargs:
-        if kwargs["rate"] and kwargs["rate"] not in (-1,0,1,2,3,4,5):
-            raise HTTPException(status_code=400, detail="Invalid rate")
-    if "status" in kwargs:
-        if kwargs["status"] and kwargs["status"] not in ("watching","plan","next","finished","quit"):
-            raise HTTPException(status_code=400, detail="Invalid status")
-    if "total_episodes" in kwargs:
-        if kwargs["total_episodes"] and not (0<kwargs["total_episodes"]<1000):
-            raise HTTPException(status_code=400, detail="Total episodes out of range")
-    if "episodes" in kwargs:
-        if kwargs["episodes"] and not (0<kwargs["episodes"]<1000):
-            raise HTTPException(status_code=400, detail="Episodes out of range")
-    if "watch_date" in kwargs:
-        try:
-            parsed = datetime.strptime(kwargs["watch_date"], "%Y-%m-%d")
-            if not (1900 <= parsed.year <= 2099):
-                raise HTTPException
-        except:
-            raise HTTPException(400, "Invalid date")
-
+@app.get("/lookup/season_anime")
+def lookup_seasonal_anime(year:int, season:str):
+    return project.anilist_request.seasonal_anime(year,season)
 
 
 #-----------------staticfiles---------------------------------------
-app.mount("/", StaticFiles(directory="frontEnd",html=True))
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parents[1] / "frontEnd", html=True))
