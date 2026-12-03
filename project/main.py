@@ -10,11 +10,11 @@ from fastapi.staticfiles import StaticFiles
 from .validation import clean_text, parse_int, validate_input
 
 import project.anilist_request
+from .services import SearchAnimeService, StoreAnimeService
 
 #2026-01-08
 
 db = AnimeDB()
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -262,6 +262,24 @@ def count(anime_id:int, season_status_id:int = None):
 @app.get("/lookup/season_anime")
 def lookup_seasonal_anime(year:int, season:str):
     return project.anilist_request.seasonal_anime(year,season)
+
+@app.get("/lookup/anime_external_cn")
+def lookup_anime_external_chinese(title:str):
+    return SearchAnimeService().search_title_chinese(title)
+
+@app.get("/lookup/anime_external_jp")
+def lookup_anime_external_japanese(title:str):
+    return SearchAnimeService().search_title_japanese(title)
+
+@app.get("/lookup/pick_anime")
+def lookup_pick_anime(anilist_id:int):
+    return SearchAnimeService().search_quel(anilist_id)
+
+@app.post("/store_anime")
+def store_anime(anilist_id:int):
+    collection = SearchAnimeService().search_quel(anilist_id)
+    return StoreAnimeService(db).save_collection(collection)
+
 
 
 #-----------------staticfiles---------------------------------------

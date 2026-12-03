@@ -15,6 +15,7 @@ anime = '''CREATE TABLE IF NOT EXISTS anime (
 season_status = '''CREATE TABLE IF NOT EXISTS season_status (
                 id INTEGER PRIMARY KEY,
                 anime_id INTEGER NOT NULL,
+                anilist_id INTEGER UNIQUE,
                 season TEXT NOT NULL,
                 status TEXT NOT NULL
                     CHECK(status IN ('plan','watching','finished','next','quit')),
@@ -40,6 +41,7 @@ episode_log = '''CREATE TABLE IF NOT EXISTS episode_log (
                     REFERENCES season_status(id)
                     ON DELETE CASCADE
 )'''
+
 
 #----------------------------SQL Functions-----------------------------------
 class AnimeDB:
@@ -122,15 +124,15 @@ class AnimeDB:
             return cur.execute(update,params).rowcount > 0
 
 # ----------------------------season_status---------------------------------
-    def season_status_get_or_create(self,fk,season,status="plan",season_title = None,total_episodes = None,air_year = None,air_season = None,rate = None):
+    def season_status_get_or_create(self,fk,anilist_id,season,status="plan",season_title = None,total_episodes = None,air_year = None,air_season = None,rate = -1):
         # select = "SELECT * FROM season_status WHERE anime_id = ? AND season = ?"
-        insert = "INSERT INTO season_status (anime_id,season,status,season_title,total_episodes,air_year,air_season,rate) VALUES (?,?,?,?,?,?,?,?)"
+        insert = "INSERT INTO season_status (anime_id,anilist_id,season,status,season_title,total_episodes,air_year,air_season,rate) VALUES (?,?,?,?,?,?,?,?,?)"
         with self.get_connection() as conn:
             cur = conn.cursor()
             # res = cur.execute(select,(fk,season)).fetchone()
             # if not res:
             air_season = air_season.lower() if air_season else None
-            params = [fk, season, status.lower(), season_title, total_episodes, air_year, air_season, rate]
+            params = [fk,anilist_id, season, status.lower(), season_title, total_episodes, air_year, air_season, rate]
             cur.execute(insert,params)
             return True, cur.lastrowid
 
@@ -162,6 +164,15 @@ class AnimeDB:
         with self.get_connection() as conn:
             cur = conn.cursor()
             return cur.execute(update,params).rowcount > 0
+
+    def is_anilist_id_existing(self,anilist_id):
+        select = ("SELECT id, anime_id, anilist_id "
+                "FROM season_status "
+                "WHERE anilist_id = ?")
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(select,(anilist_id,))
+            return fetch_all_as_dict(cur)
 
     @staticmethod
     def season_status_arguments(anime_id=None,season=None,status=None,season_title=None,total_episodes = None,air_year = None,air_season = None,rate = None):
@@ -251,7 +262,7 @@ class AnimeDB:
                   "MIN(e.watch_date) AS first_watch_date, "
                   "MAX(e.watch_date) AS last_watch_date "
                   "FROM anime a "
-                  "LEFT JOIN (SELECT anime_id, COUNT(*) AS season_count, SUM(total_episodes) AS total_eps, ROUND(AVG(rate),2) AS avg_rate "
+                  "LEFT JOIN (SELECT anime_id, COUNT(*) AS season_count, SUM(total_episodes) AS total_eps, ROUND(AVG(NULLIF(rate, -1)),2) AS avg_rate "
                   "FROM season_status "
                   "GROUP BY anime_id) ss ON ss.anime_id = a.id "
                   "LEFT JOIN season_status s ON a.id = s.anime_id "
