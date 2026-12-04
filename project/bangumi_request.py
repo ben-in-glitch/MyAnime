@@ -34,11 +34,15 @@ def bangumi_search_anime(keyword: str, limit: int = 5):
     from opencc import OpenCC
     cc = OpenCC("s2twp")
     res = response.json()["data"]
+    output = []
     for anime in res:
         if "name_cn" in anime and anime["name_cn"]:
             anime["name_cn"] = cc.convert(anime["name_cn"])
+            if keyword in anime["name_cn"] or keyword in anime["name"]:
+                output.append(anime)
 
-    return res
+
+    return output
 
 
 
@@ -90,9 +94,6 @@ def get_seasonal_anime(year: int, season: str):
     return animes
 
 if __name__ == "__main__":
-    # Example usage
-    year = 2026
-    season = "SUMMER"
-    seasonal_anime = get_seasonal_anime(year, season)
-    for anime in seasonal_anime:
-        print(f"{anime['name']} ({anime['name_cn']}) (episodes: {anime['eps']})")
+    r = bangumi_search_anime("無職転生 ～異世界行ったら本気だす～")
+    for i in r:
+        print(i["name_cn"],i["name"],i["id"])
