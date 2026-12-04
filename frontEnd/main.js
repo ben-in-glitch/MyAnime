@@ -1,665 +1,573 @@
-//2026-01-16
+const statuses = ["待看", "馬上看", "觀看中", "已看完", "棄番"];
+const achievementTitles = ["陌生人", "動畫小手", "動畫好手", "動畫高手", "入門宅宅", "高級宅宅", "走火入魔", "尊榮宅宅", "至尊宅宅", "禁咒宅宅", "你宅斃了"];
+let catalog = [];
+let library = [];
+const dateToday = () => new Date().toLocaleDateString("sv-SE");
+const tracked = season => ({ ...season, status: statuses[0], rating: "", logs: [] });
+const main = document.querySelector("#main");
+const confirmDialog = document.querySelector("#confirm");
+const editDialog = document.querySelector("#edit");
+const editForm = document.querySelector("#edit-form");
+const toast = document.querySelector("#toast");
+const defaultQuarter = () => ["冬", "春", "夏", "秋"][Math.floor(new Date().getMonth() / 3)];
+const search = { title: "", year: "", quarter: "", mode: "全部", seriesId: "" };
+const filter = { title: "", year: "", quarter: "", total: "", rating: "", status: "全部" };
+const expandedShows = new Set();
+const expandedLogs = new Set();
+let page = "library";
+let pendingConfirmation;
+let pendingEdit;
+let toastTimer;
 
-console.log("main.js loaded", Date.now())
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[character]);
+const options = (values, current, emptyLabel) =>
+  (emptyLabel ? `<option value="">${emptyLabel}</option>` : "") +
+  values.map(value => `<option${String(value) === String(current) ? " selected" : ""}>${escapeHtml(value)}</option>`).join("");
+const field = (label, markup) => `<label>${label}${markup}</label>`;
+const textInput = (name, value, placeholder = "", type = "text") =>
+  `<input name="${name}" type="${type}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}"${type === "number" ? ' min="0"' : ""}>`;
+const select = (name, values, current, emptyLabel) =>
+  `<select name="${name}">${options(values, current, emptyLabel)}</select>`;
+const placeholder = title => `<div class="cover placeholder">${escapeHtml(title)}</div>`;
+const cover = (season, title) => season?.cover
+  ? `<img class="cover" src="${escapeHtml(season.cover)}" alt="${escapeHtml(title)}封面" data-cover-title="${escapeHtml(title)}" loading="lazy">`
+  : placeholder(title);
+const meta = season => [season.year && `${season.year} ${season.quarter || ""}`, season.type, season.total == null ? "集數未定" : `${season.total} 集`]
+  .filter(Boolean).map(escapeHtml).join(" · ");
+const progressText = season => season.total == null ? `已看 ${season.logs.length} 集` : `${season.logs.length} / ${season.total} 集`;
+const inLibrary = id => library.some(show => show.seasons.some(season => season.id === id));
+const matchesTitle = (show, query) => [show.title, show.japanese, show.english].some(name => (name || "").toLowerCase().includes(query.trim().toLowerCase()));
 
-const state = {
-    cur_anime_id:null,
-    cur_anime_title:null,
-    cur_anime_title_jp:null,
-    cur_season_id:null,
-    cur_finished_season:null,
-    today:new Date().toISOString().slice(0, 10),
-    isUpdating:false
+function notify(message) {
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 3600);
 }
 
-const translate = {
-    "spring":"春",
-    "summer":"夏",
-    "fall":"秋",
-    "winter":"冬",
-    "plan":"待看中",
-    "next":"馬上看",
-    "watching":"觀看中",
-    "finished":"看完了",
-    "quit":"棄追",
-    "":"",
-    null:""
+function save(message, refresh = render) {
+  refresh();
+  notify(message);
 }
 
-function set_cur_anime_id(id){state.cur_anime_id = id}
-function set_cur_anime_title(title){state.cur_anime_title = title}
-function set_cur_anime_title_jp(title_jp){state.cur_anime_title_jp = title_jp}
-function set_cur_season_id(id){state.cur_season_id = id}
-function set_cur_finished_season(n){state.cur_finished_season = n}
-
-// -------others----------------------------------------------------------------
-
-// async function init_db(){
-//     const res = await fetch("/init",{method:"POST"});
-//     const data = await res.json();
-//     return data['init']
-// }
-
-async function watch_list(status){
-    let url = `/lookup/season_status?status=${status}`;
-    let res = await fetch(url).then(response =>(response.json()));
-    const container = document.querySelector("#"+status);
-    if (!res){return}
-    container.innerHTML = res.map(renderListRow).join("");
-    }
-
-// Known issue:
-// watchList does not always refresh after CRUD.
-
-async function update_watch_list(){
-    if(state.isUpdating){return;}
-
-    state.isUpdating = true;
-
-    await Promise.all([
-        watch_list("plan"),
-        watch_list("next"),
-        watch_list("watching")
-    ]);
-
-        state.isUpdating = false;
+function navigate(next) {
+  page = next;
+  render();
+  window.scrollTo(0, 0);
+  main.querySelector(`[data-view="${page}"] h1`)?.focus({ preventScroll: true });
 }
 
-async function achievement(){
-    const container = document.querySelector("#achievement");
-    let n = Math.max(0, Number(state.cur_finished_season) || 0);
-    const title =["陌生人","動畫小手","動畫好手","動畫高手","入門宅宅","高級宅宅","走火入魔","尊榮宅宅","至尊宅宅","禁咒宅宅","你宅斃了"];
-    const superior = ["轉生者"];
-    let step = 10;
-    let supreme = 500
-    const rank = Math.floor(n / step);
-    let user;
-    if (rank < title.length){user = title.at(rank);}
-    else if (n < supreme){user=title.at(-1);}
-    else{user=superior.at(0);}
+const byId = id => document.getElementById(id);
+const cloneTemplate = id => byId(id).content.firstElementChild.cloneNode(true);
+const quarters = ["春", "夏", "秋", "冬"];
+const ratings = [0, 1, 2, 3, 4, 5];
 
-    container.textContent = user
+function setCover(root, season, title) {
+  root.innerHTML = cover(season, title);
 }
 
-async function count_watched(){
-    const finished = await fetch("/count/status?status=finished")
-    const season = await finished.json()
-    const episodes = await fetch("/count/watched_episodes").then(res=>res.json())
-    document.querySelector("#watched_season").innerHTML= season['finished']
-    document.querySelector("#watched_episode").innerHTML = episodes['watched_episodes']
-    set_cur_finished_season(season['finished'])
-    }
+function setLibraryArtwork(card, show) {
+  const firstSeason = show.seasons[0];
+  const summary = card.querySelector(".series-summary");
+  const banner = summary.querySelector(".series-banner");
+  if (show.banner_image) {
+    banner.src = show.banner_image;
+    banner.hidden = false;
+  }
+  setLibraryCover(summary, firstSeason, show.title);
 
-function random_img(){
-    const imgs=[];
-    for (let i=1; i<12;i++){
-        imgs.push(`img/img${i}.jpg`);
-    }
-    const shuffled = imgs.sort(()=> Math.random() -0.5);
-    document.querySelector("#img1").src = shuffled[0]
+  card.querySelectorAll("[data-season-id]").forEach(row => {
+    const season = show.seasons.find(entry => entry.id === row.dataset.seasonId);
+    setLibraryCover(row, season, `${show.title} ${season.title}`);
+  });
 }
 
-function onclick_img1(){
-    console.log("宅弊了")
-    random_img()
+function setLibraryCover(container, season, title) {
+  setCover(container.querySelector("[data-cover]"), { cover: season?.cover_image ?? season?.cover }, title);
 }
 
-// -------CRUD----------------------------------------------------------------
+function setSearchArtwork(card) {
+  const form = card.querySelector("[data-import-form]");
+  const show = catalog.find(entry => entry.id === form.dataset.showId);
+  const season = show.seasons.find(entry => entry.id === card.dataset.resultId);
+  setSearchCover(card.querySelector("summary"), season, show.title);
+  if (!card.open) return;
+  form.querySelectorAll('input[name="season"]').forEach(checkbox => {
+    const entry = show.seasons.find(item => item.id === checkbox.value);
+    setSearchCover(checkbox.closest("label"), entry, `${show.title} ${entry.title}`);
+  });
+  card.dataset.previewArtworkLoaded = "true";
+}
 
-async function append_anime(){
-    let title = document.querySelector("#anime_title").value;
-    let title_jp = document.querySelector("#anime_title_jp").value;
-    if (!title){
-    alert("title cannot be blank")
-    return
-    }
-    let response = await fetch("/anime", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title,title_jp })
+function setSearchCover(container, season, title) {
+  const image = season.coverImage;
+  setCover(container.querySelector("[data-cover]"), {
+    cover: image?.medium ?? image?.large ?? image?.extraLarge ?? season.cover,
+  }, title);
+}
+
+function setButtonIds(root, id) {
+  root.querySelectorAll("button[data-action]").forEach(button => { button.dataset.id = id; });
+}
+
+function explore() {
+  const year = search.mode === "當季新番" ? new Date().getFullYear() : search.year;
+  const quarter = search.mode === "當季新番" ? defaultQuarter() : search.quarter;
+  const form = byId("search-form");
+  form.elements.title.value = search.title;
+  form.elements.year.value = year;
+  form.elements.quarter.innerHTML = options(quarters, quarter, "全部季度");
+  main.querySelectorAll('[data-action="search-mode"]').forEach(button => {
+    button.setAttribute("aria-pressed", button.dataset.id === search.mode);
+  });
+
+  const matchingShows = catalog.filter(show => search.seriesId
+    ? show.id === search.seriesId
+    : matchesTitle(show, search.title));
+  const results = matchingShows.flatMap(show => show.seasons
+    .filter(season => (!year || String(season.year) === String(year)) && (!quarter || season.quarter === quarter))
+    .map(season => {
+      const card = cloneTemplate("search-card");
+      card.dataset.resultId = season.id;
+      card.querySelector("strong").textContent = `${show.title} · ${season.title}`;
+      card.querySelector(".meta").innerHTML = meta(season);
+      populateImport(card, show);
+      setSearchArtwork(card);
+      refreshImport(card);
+      return card;
+    }));
+  byId("search-results").replaceChildren(...results);
+  byId("search-count").textContent = `${results.length} 個項目`;
+  byId("search-empty").hidden = results.length > 0;
+}
+
+function findSeasons(show) {
+  const source = catalog.find(entry => entry.id === show.id);
+  Object.assign(search, {
+    title: source?.title ?? show.title, year: "", quarter: "", mode: "全部", seriesId: source?.id ?? "",
+  });
+  navigate("explore");
+  const results = [...byId("search-results").children];
+  const card = results.find(result => !inLibrary(result.dataset.resultId)) ?? results[0];
+  if (card) {
+    card.open = true;
+    card.querySelector("summary").focus();
+  }
+}
+
+function populateImport(card, show) {
+  const form = card.querySelector("[data-import-form]");
+  form.dataset.showId = show.id;
+  const rows = show.seasons.map(season => {
+    const row = cloneTemplate("import-row");
+    const checkbox = row.querySelector("input");
+    checkbox.value = season.id;
+    checkbox.checked = true;
+    checkbox.setAttribute("aria-label", season.title);
+    setCover(row.querySelector("[data-cover]"), null, `${show.title} ${season.title}`);
+    row.querySelector("strong").textContent = season.title;
+    row.querySelector(".meta").innerHTML = meta(season);
+    return row;
+  });
+  form.querySelector("[data-import-seasons]").replaceChildren(...rows);
+}
+
+function updateImportButton(form) {
+  const count = new FormData(form).getAll("season").length;
+  const button = form.querySelector("[data-import-button]");
+  button.textContent = count ? `加入 ${count} 個項目` : "加入清單";
+  button.disabled = count === 0;
+}
+
+function refreshImport(card) {
+  const resultId = card.dataset.resultId;
+  card.querySelector("[data-saved-badge]").hidden = !inLibrary(resultId);
+  const form = card.querySelector("[data-import-form]");
+  form.querySelectorAll('input[name="season"]').forEach(checkbox => {
+    const saved = inLibrary(checkbox.value);
+    checkbox.disabled = saved;
+    if (saved) checkbox.checked = false;
+    const badge = checkbox.closest("label").querySelector(".chip");
+    badge.textContent = saved ? "已收藏" : "目前選擇";
+    badge.hidden = !saved && checkbox.value !== resultId;
+  });
+  updateImportButton(form);
+}
+
+function seriesStats(seasons) {
+  const movies = seasons.filter(season => ["劇場版", "MOVIE"].includes(season.type));
+  const episodic = seasons.filter(season => !movies.includes(season));
+  const tvSeasons = episodic.filter(season => season.type === "TV").length;
+  const knownEpisodes = episodic.reduce((sum, season) => sum + (season.total ?? 0), 0);
+  const unknownTotals = episodic.filter(season => season.total == null).length;
+  const ratings = seasons.filter(season => String(season.rating ?? "").trim() !== "").map(season => Number(season.rating));
+  const average = ratings.length ? (ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length).toFixed(1) : "尚未評分";
+  const episodeCount = unknownTotals ? `已知 ${knownEpisodes} 集，${unknownTotals} 個條目集數未定` : `共 ${knownEpisodes} 集`;
+  return [`平均評分 ${average}`, `共 ${tvSeasons} 季`, episodeCount, `${movies.length} 部劇場版`];
+}
+
+function libraryView() {
+  const groups = library.map(show => {
+    if (!matchesTitle(show, filter.title)) return "";
+    const seasons = show.seasons.filter(season =>
+      (filter.status === "全部" || season.status === filter.status) &&
+      (!filter.year || String(season.year) === filter.year) &&
+      (!filter.quarter || season.quarter === filter.quarter) &&
+      (!filter.total || String(season.total) === filter.total) &&
+      (!filter.rating || String(season.rating) === filter.rating));
+    if (!seasons.length && (show.seasons.length || Object.entries(filter).some(([key, value]) => !["status", "title"].includes(key) && value) || filter.status !== "全部")) return "";
+    const card = cloneTemplate("series-card");
+    card.dataset.showId = show.id;
+    card.open = expandedShows.has(show.id);
+    card.querySelector("strong").textContent = show.title;
+    card.querySelector('[lang="ja"]').textContent = show.japanese || "—";
+    card.querySelector('[lang="en"]').textContent = show.english || "—";
+    const stats = card.querySelector(".series-stats");
+    seriesStats(show.seasons).forEach(stat => {
+      const badge = document.createElement("span");
+      badge.className = "chip";
+      badge.textContent = stat;
+      stats.append(badge);
     });
-
-    let res = await response.json();
-    console.log(res)
-    document.querySelector("#anime_title").value=""
-    document.querySelector("#anime_title_jp").value=""
-    await handleSearch(title);
-    }
-
-async function update_anime(){
-    document.querySelector("#update_title").value = state.cur_anime_title;
-    document.querySelector("#update_title_jp").value = state.cur_anime_title_jp;
-    const res = await open_dialog("#update_anime");
-    if (res){
-        const anime_id = state.cur_anime_id
-        const title = document.querySelector("#update_title").value;
-        const title_jp = document.querySelector("#update_title_jp").value
-        const response = await fetch(`/anime/${state.cur_anime_id}`,{
-                                      method:"PATCH",
-                                      headers: { "Content-Type": "application/json" },
-                                      body:JSON.stringify({anime_id,title,title_jp})
-                                      })
-        const res = await response.json();
-        await handleSearch(title);
-        console.log(res)
-        await update_watch_list();
-    }
+    const actions = card.querySelector(".group-actions");
+    setButtonIds(actions, show.id);
+    const rows = seasons.map(season => {
+      const row = cloneTemplate("season-row");
+      row.dataset.seasonId = season.id;
+      const title = `${show.title} ${season.title}`;
+      row.querySelector("h3").textContent = season.title;
+      row.querySelector(".meta").innerHTML = `${progressText(season)} · ${meta(season)}`;
+      const status = row.querySelector("select");
+      status.dataset.seasonStatus = season.id;
+      status.setAttribute("aria-label", `${title}觀看狀態`);
+      status.innerHTML = options(statuses, season.status);
+      row.querySelector("[data-season-rating]").innerHTML = options(ratings, season.rating, "尚未評分");
+      row.querySelector('[data-action="finish"]').disabled = !season.total || season.logs.length >= season.total;
+      renderSeasonProgress(row, season, title);
+      renderSeasonLogs(row, season);
+      return row;
+    });
+    actions.after(...rows);
+    setLibraryArtwork(card, show);
+    return card;
+  }).filter(Boolean);
+  const filters = byId("status-filters");
+  if (!filters.hasChildNodes()) {
+    ["全部", ...statuses].forEach(status => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.action = "status-filter";
+      button.dataset.id = status;
+      button.textContent = status;
+      filters.append(button);
+    });
+  }
+  filters.querySelectorAll("button").forEach(button => {
+    button.setAttribute("aria-pressed", button.dataset.id === filter.status);
+  });
+  const fields = byId("filter-form").elements;
+  for (const name of ["title", "year", "total"]) fields[name].value = filter[name];
+  fields.quarter.innerHTML = options(quarters, filter.quarter, "全部");
+  fields.rating.innerHTML = options(ratings, filter.rating, "全部");
+  byId("library-groups").replaceChildren(...groups);
+  byId("library-empty").hidden = groups.length > 0;
 }
 
-async function delete_anime(){
-    const res = await open_dialog("#confirm")
-    if(res){
-    const response = await fetch(`/anime/${state.cur_anime_id}`,{
-      method:"DELETE"
-    })
-    const data = await response.json();
-    console.log(data);
-    await window.location.reload();
-    }}
+function renderSeasonProgress(container, season, title) {
+  const progress = container.querySelector("[data-season-progress]");
+  const hasTotal = season.total > 0;
+  progress.hidden = !hasTotal;
+  progress.max = hasTotal ? season.total : 1;
+  progress.value = season.logs.length;
+  progress.setAttribute("aria-label", `${title}觀看進度`);
 
-async function append_season() {
-    const row = document.querySelector("#append_season")
-    row.querySelector(".show_anime").textContent = state.cur_anime_title
-    const res = await open_dialog("#append_season")
-    if (res){
-        const data={
-        "anime_id":state.cur_anime_id,
-        "season":document.querySelector("#season").value,
-        "status":document.querySelector("#status").value,
-        "season_title":document.querySelector("#season_title").value,
-        "total_episodes":document.querySelector("#total_episodes").value,
-        "air_year":document.querySelector("#air_year").value,
-        "air_season":document.querySelector("#air_season").value,
-        "rate":document.querySelector("#rate").value
-        }
-        console.log(data)
-        if (!data.season){alert("season cannot be empty"); return;}
-
-        const response = await fetch(`/anime/${state.cur_anime_id}/seasons`,{
-          method:"POST",
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify(data)
-        })
-        const return_data = await response.json();
-        if (response.ok){
-            if(!return_data["res"]){alert(return_data["status"]);}
-            await get_seasons(state.cur_anime_id);
-            await update_watch_list();
-        }
-        else if (!response.ok){
-            console.error(return_data.detail)
-        }
-    }
-    document.querySelector("#append_season form").reset();
+  const firstDate = season.logs.find(log => log.number === 1)?.date;
+  const lastDate = hasTotal ? season.logs.find(log => log.number === season.total)?.date : null;
+  for (const [selector, date] of [["[data-watch-start]", firstDate], ["[data-watch-end]", lastDate]]) {
+    const time = container.querySelector(selector);
+    time.textContent = date || "—";
+    if (date) time.dateTime = date;
+  }
 }
 
-async function update_season(season_id){
-    const row = document.querySelector("#update_seasons")
-    row.querySelector(".show_anime").textContent = state.cur_anime_title
-    const response = await fetch("/season/resolve?season_id="+season_id).then(response=>(response.json()));
-    for (let key in response[0]){
-        document.querySelector("#update_"+key).value = response[0][key]
-    }
-    const res = await open_dialog("#update_seasons")
-
-    const data ={"season_status_id":season_id}
-    for (let key in response[0]){
-        data[key] = document.querySelector("#update_"+key).value
-    }
-
-    if(res){await fetch(`seasons/${season_id}`,{
-                                        method:"PATCH",
-                                        headers:{"Content-Type": "application/json"},
-                                        body:JSON.stringify(data)
-        });
-        await get_seasons(state.cur_anime_id);
-        await update_watch_list();
-    }
+function renderSeasonLogs(container, season) {
+  const disclosure = container.querySelector("[data-season-logs]");
+  disclosure.open = expandedLogs.has(season.id);
+  disclosure.querySelector("[data-log-count]").textContent = `（${season.logs.length} 集）`;
+  const rows = [...season.logs].sort((a, b) => a.number - b.number).map(log => {
+    const row = cloneTemplate("log-row");
+    row.cells[0].textContent = `第 ${log.number} 集`;
+    row.cells[1].textContent = log.title || "—";
+    row.cells[2].textContent = log.date;
+    setButtonIds(row, log.number);
+    return row;
+  });
+  disclosure.querySelector("tbody").replaceChildren(...rows);
+  disclosure.querySelector("[data-log-table]").hidden = rows.length === 0;
+  disclosure.querySelector("[data-log-empty]").hidden = rows.length > 0;
 }
 
-async function delete_season(season_id){
-    const res = await open_dialog("#confirm")
-    if(res){const response = await fetch(`/seasons/${season_id}`, {method:"DELETE"});
-          const data = await response.json();
-          console.log(data);
-          await update_watch_list()
-          await get_seasons(state.cur_anime_id);
-    }
+function render() {
+  main.querySelectorAll("details[data-show-id]").forEach(group => {
+    if (group.open) expandedShows.add(group.dataset.showId);
+    else expandedShows.delete(group.dataset.showId);
+  });
+  main.querySelectorAll("[data-season-logs]").forEach(disclosure => {
+    const { seasonId } = disclosure.closest("[data-season-id]").dataset;
+    if (disclosure.open) expandedLogs.add(seasonId);
+    else expandedLogs.delete(seasonId);
+  });
+  const seasons = library.flatMap(show => show.seasons);
+  const finished = seasons.filter(season => season.status === "已看完").length;
+  const watched = seasons.reduce((count, season) => count + season.logs.length, 0);
+  const rank = Math.min(Math.floor(finished / 10), achievementTitles.length - 1);
+  document.querySelector("#achievement").textContent = finished >= 500 ? "轉生者" : achievementTitles[rank];
+  document.querySelector("#achievement-seasons").textContent = `已看完 ${finished} 季`;
+  document.querySelector("#achievement-episodes").textContent = `累計觀看 ${watched} 集`;
+  document.querySelectorAll("nav button").forEach(button => {
+    const current = page === "explore" ? "explore" : "library";
+    if (button.dataset.page === current) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  main.querySelectorAll("[data-view]").forEach(view => {
+    view.hidden = view.dataset.view !== page;
+  });
+  const renderView = { explore, library: libraryView }[page];
+  renderView();
 }
 
-async function append_episode(season_id,season){
-    document.querySelector("#watch_date").value= state.today;
-    const row = document.querySelector("#append_episode")
-    row.querySelector(".show_anime").textContent = state.cur_anime_title
-    row.querySelector(".show_season").textContent = season
-    const res = await open_dialog("#append_episode")
-    if(res){
-        const data = {
-          "season_status_id":season_id,
-          "episode":document.querySelector("#episode").value,
-          "title":document.querySelector("#title").value,
-          "watch_date":document.querySelector("#watch_date").value
-        }
-        if(!data["episode"]){alert("episode cannot be blank"); return}
+main.addEventListener("error", event => {
+  if (event.target instanceof HTMLImageElement && event.target.classList.contains("series-banner")) {
+    event.target.hidden = true;
+  } else if (event.target instanceof HTMLImageElement && event.target.dataset.coverTitle) {
+    event.target.outerHTML = placeholder(event.target.dataset.coverTitle);
+  }
+}, true);
 
-        const response = await fetch(`/seasons/${season_id}/episodes`,{
-          method:"POST",
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify(data)
-        })
-        const return_data = await response.json()
-        if (response.ok){
-            if (!return_data['res']){alert(return_data['status']);}
-            await get_seasons(state.cur_anime_id);
-            await get_episodes(season_id);
-            await update_watch_list();
-        }
-    }
-    document.querySelector("#append_episode form").reset()
+function confirm(title, description, label, callback, destructive = true) {
+  document.querySelector("#confirm-title").textContent = title;
+  document.querySelector("#confirm-copy").textContent = description;
+  const button = document.querySelector("#confirm-action");
+  button.textContent = label;
+  button.className = destructive ? "danger" : "primary";
+  pendingConfirmation = callback;
+  confirmDialog.returnValue = "cancel";
+  confirmDialog.showModal();
+  confirmDialog.querySelector('[value="cancel"]').focus();
 }
 
-async function finish_all_episode(season_id,season){
-    const row = document.querySelector("#finish_all_episodes")
-    row.querySelector(".show_anime").textContent = state.cur_anime_title
-    row.querySelector(".show_season").textContent = season
-    const confirm = await open_dialog("#finish_all_episodes")
-    if (confirm){const response = await fetch("/season/resolve?season_id="+season_id).then(response=>(response.json()))
-        const total_episode = response[0]['total_episodes']
-        const watch_date = document.querySelector("#all_watch_date").value
-        for (let i=1; i<=total_episode;i++){
-          await fetch(`/seasons/${season_id}/episodes`,{
-                method:"POST",
-                headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({"season_status_id":season_id,
-                                      "episode":i,
-                                      "title":null,
-                                      "watch_date":watch_date})
-              }).then(res=>(res.json()))
-          }
-        document.querySelector("#all_watch_date").value= ""
-        await get_seasons(state.cur_anime_id);
-        await get_episodes(season_id);
-    }
-    }
+confirmDialog.addEventListener("close", () => {
+  const callback = pendingConfirmation;
+  pendingConfirmation = null;
+  if (confirmDialog.returnValue === "confirm") callback?.();
+});
 
-async function update_episode(episode_id,season){
-    const response = await fetch("/episode/resolve?episode_id="+episode_id).then(response=>(response.json()))
-    for (let key in response[0]){
-    document.querySelector("#update_"+key).value = response[0][key]
-    }
-    const row = document.querySelector("#update_episodes")
-    row.querySelector(".show_anime").textContent = state.cur_anime_title
-    row.querySelector(".show_season").textContent = season
-    const res = await open_dialog("#update_episodes")
-
-    if (res){
-        let data={"episode_id":episode_id}
-        for (let key in response[0]){
-          data[key]=document.querySelector("#update_"+key).value
-        }
-
-        const response_sql = await fetch(`/episodes/${episode_id}`,{
-                                method:"PATCH",
-                                headers:{"Content-Type": "application/json"},
-                                body:JSON.stringify(data)
-        })
-        if(response_sql.ok){
-            await get_seasons(state.cur_anime_id);
-            await get_episodes(state.cur_season_id);
-            await update_watch_list();
-        }
-    }
+function openEditor(title, fields, callback) {
+  document.querySelector("#edit-title").textContent = title;
+  byId("edit-fields").innerHTML = fields;
+  editForm.querySelector('[role="alert"]').hidden = true;
+  pendingEdit = callback;
+  editDialog.showModal();
 }
 
-async function delete_episode(episode_id){
-    const res = await open_dialog("#confirm")
-    if(res){const response = await fetch(`/episodes/${episode_id}`,{method:"DELETE"});
-          const data = await response.json();
-          console.log(data);
-          await get_seasons(state.cur_anime_id);
-          await get_episodes(state.cur_season_id);
-          await update_watch_list();
-    }
-    }
-
-// -------search/dialog----------------------------------------------------------------
-
-function open_dialog(tag_id){
-    const confirm = document.querySelector(tag_id);
-    confirm.showModal();
-    return new Promise((resolve)=>{
-    confirm.addEventListener("close",()=> {resolve(confirm.returnValue === "true");},
-            {once: true});
-    })
-    }
-
-async function blur_search(){
-    let container = document.querySelector("#blur_search_container");
-    let title = document.querySelector("#blur_title").value;
-    let url = "/lookup/anime";
-    if (title){url += "?title="+title;}
-    let res = await fetch(url).then(response => (response.json()));
-    document.querySelector("#blur_thead").style.display=""
-    container.innerHTML = res.map(renderBlurRow).join("");
-    }
-
-function blur_clean(){
-    document.querySelector("#blur_thead").style.display= "none"
-    document.querySelector("#blur_search_container").innerHTML="";
-    }
-
-async function status_search(){
-    const data = {
-    "status":document.querySelector("#input_status").value,
-    "get_season":document.querySelector("#input_season").value,
-    "total_episodes":document.querySelector("#input_total_episodes").value,
-    "air_year":document.querySelector("#input_air_year").value,
-    "air_season":document.querySelector("#input_air_season").value,
-    "rate":document.querySelector("#input_rate").value,
-    };
-    const params = new URLSearchParams();
-    for (let key in data){
-        if(data[key] !== "" && data[key]!== null && data[key]!==undefined){
-          params.append(key,data[key])
-        }
-        if(key==="get_season"){key="season"}
-        document.querySelector("#input_"+key).value = "";
-    }
-    const url = "lookup/season_status?" + params.toString();
-    const response = await fetch(url);
-    let res = await response.json();
-    document.querySelector("#status_thead").style.display=""
-    if(!res){res=[]}
-    const container = document.querySelector("#status_search_container");
-    container.innerHTML = res.map(renderStatusRow).join("");
-    }
-
-function open_search(tag_id){
-    const blur = document.querySelector("#blur_search");
-    const status = document.querySelector("#status_search");
-    if(tag_id==="click_blur_search"){
-        if(blur.style.display !== "block"){
-            blur.style.display = "block";
-            status.style.display= "none";
-        }
-    }
-    else{
-        if(status.style.display !== "block"){
-            blur.style.display = "none";
-            status.style.display= "block";
-        }
-    }
-    }
-
-function status_clean(){
-    document.querySelector("#status_thead").style.display= "none"
-    document.querySelector("#status_search_container").innerHTML =""
-    }
-
-async function handleSearch(keyword){
-    const anime_id = await resolve_search(keyword);
-    if(!anime_id){alert("failed to find anime"); return}
-    await get_seasons(anime_id);
-    }
-
-async function resolve_search(title){
-    if (!title){
-    alert("title必填");
+editForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const result = pendingEdit(Object.fromEntries(new FormData(editForm)));
+  if (result) {
+    const error = editForm.querySelector('[role="alert"]');
+    error.textContent = result;
+    error.hidden = false;
     return;
-    }
-    const params = new URLSearchParams();
-    params.append("title",title);
-    const url = "/anime/resolve?" + params.toString()
-    const res = await fetch(url).then(function(response){return response.json()});
-    if (!res){return false}
-    set_cur_anime_id(res[0]["anime_id"])
-    set_cur_anime_title(res[0]["anime_title"])
-    set_cur_anime_title_jp(res[0]["anime_title_jp"])
-    return res[0]["anime_id"]
-    }
-
-// -------get----------------------------------------------------------------
-async function get_seasons(anime_id){
-    let res = await fetch(`/anime/${anime_id}`).then(response =>(response.json()));
-    let title = document.querySelector("#anime_info");
-    document.querySelector("#season_head").style.display=""
-    title.innerHTML = `(ID: ${state.cur_anime_id})${state.cur_anime_title}|${state.cur_anime_title_jp}
-                      <button id="updateAnime">修改動畫</button>
-                      <button id="deleteAnime">刪除動畫</button>
-                     `;
-
-    if (!res){res=[]}
-    let output = document.querySelector("#season_info");
-    output.innerHTML = res.map(renderSeasonRow).join("");
-
-    document.getElementById("updateAnime").addEventListener("click",()=>(update_anime()))
-    document.getElementById("deleteAnime").addEventListener("click", ()=>(delete_anime()))
-    document.getElementById("achievement").scrollIntoView({behavior:"smooth"})
-    }
-
-async function get_episodes(season_id){
-    set_cur_season_id(season_id)
-    let output = document.querySelector("#episode_"+season_id);
-    let container = output.querySelector(".episode_container");
-    if (output.style.display === "none"){
-    output.style.display = ""
-    if (!container.innerHTML){
-      const res =await fetch(`/seasons/${season_id}/episodes`);
-      const data = await res.json();
-      if(!data){return}
-      container.innerHTML += data.map(renderEpisodeRow).join("");
-    }
-    }
-    else {output.style.display = "none"}
-    }
-
-function getElement(tag_id){
-    let el = document.querySelector(tag_id)
-    if (!el){return;}
-    if (el.dataset?.value){return el.dataset.value;}
-    if(el.value){
-    return el.value.trim()
-    }
-    return el.textContent.trim()
-    }
-
-// -------render----------------------------------------------------------------
-
-function renderListRow(data){
-    return `<ul class="handle_search hidden_button" data-id="${data['anime_title']}">
-          <span>${data['anime_title']}</span>
-          ${data['season']? "-S"+data['season'] : ""}
-          ${data['cur_episode']? "-EP"+data['cur_episode']:""}
-          </ul>`
-    }
-
-function renderSeasonRow(data){
-    return `<tr class="get_episodes hidden_button" data-id="${data['season_status_id']}">
-            <td>
-              <button class="delete_season" data-id="${data['season_status_id']}">X</button>
-              <button class="update_season" data-id="${data['season_status_id']}">修改</button>
-            </td>
-            <td>${data['season']}</td>
-            <td class="title">${data['season_title']}</td>
-            <td>${data['cur_episode']}/${data['total_episodes']}</td>
-            <td>${translate[data['status']]}</td>
-            <td>${data['air_year']}|${translate[data['air_season']]}</td>
-            <td>${data['rate']}</td>
-            <td>${data['first_watch_date']}</td>
-            <td>${data['last_watch_date']}</td>
-      </tr>
-      <tr class="inner_card">
-        <td colspan="10">
-          <table id="episode_${data['season_status_id']}" class="episode_row" style="display:none">
-            <thead>
-              <tr>
-                <td>
-                    <button class="append_episode" data-id="${data['season_status_id']}" data-value="${data['season']}">新增</button>
-                    <button class="finish_all_episode" data-id="${data['season_status_id']}" data-value="${data['season']}">看完</button>
-                </td>
-                <td>集數</td>
-                <td>名稱</td>
-                <td>觀看日期</td>
-              </tr>
-            </thead>
-            <tbody class="episode_container"></tbody>
-          </table>
-        </td>
-      </tr>
-      `;
-    }
-
-function renderEpisodeRow(data){
-    return `<tr>
-          <td>
-            <button class="delete_episode" data-id="${data['episode_id']}">X</button>
-            <button class="update_episode" data-id="${data['episode_id']}" data-value="${data['season']}">修改</button>
-          </td>
-          <td>${data['episode']}</td>
-          <td class="title">${data['episode_title']}</td>
-          <td>${data['watch_date']}</td>
-          </tr>`
-    }
-
-function renderBlurRow(data){
-    return `<tr class="handleSearch hidden_button" data-id="${data['anime_title']}">
-          <td class="title">${data['anime_title']}</td>
-          <td class="title">${data['anime_title_jp']}</td>
-          <td>${data['season_count']}</td>
-          <td>${data['total_eps']}</td>
-          <td>${data['avg_rate']}</td>
-          <td>${data['first_watch_date']}</td>
-          <td>${data['last_watch_date']}</td>
-          </tr>`
-    }
-
-function renderStatusRow(data) {
-    return `<tr class="handleSearch  hidden_button" data-id="${data['anime_title']}">
-            <td class="title">${data['anime_title']}</td>
-            <td>${data['season']}</td>
-            <td class="title">${data['season_title']}</td>
-            <td>${translate[data['status']]}</td>
-            <td>${data['air_year']}</td>
-            <td>${translate[data['air_season']]}</td>
-            <td>${data['cur_episode']}</td>
-            <td>${data['total_episodes']}</td>
-            <td>${data['rate']}</td>
-          </tr>
-              `
-    }
-
-async function init(){
-    await update_watch_list();
-    await count_watched();
-    await achievement();
-    await random_img()
-
-    }
-
-init().then(()=>{console.log("init finished")})
-
-
-// --------buttons-----------------------------------------------------------
-document.addEventListener("DOMContentLoaded",()=>{
-    document.querySelector("#append_anime_confirm").addEventListener("click",append_anime)
+  }
+  editDialog.close();
+});
+editForm.addEventListener("click", event => {
+  if (event.target.matches("[data-close-editor]")) editDialog.close();
 });
 
-document.addEventListener("DOMContentLoaded",()=>{
-    document.getElementById("addSeason").addEventListener("click", ()=>(append_season()))})
+function saveProgress(season, message, removed = false) {
+  if (season.total && season.logs.length >= season.total) season.status = "已看完";
+  else if (removed && season.status === "已看完") season.status = "觀看中";
+  else if (season.logs.length && ["待看", "馬上看"].includes(season.status)) season.status = "觀看中";
+  save(message);
+}
 
-document.addEventListener("DOMContentLoaded",()=>{
-    document.querySelector("#img1").addEventListener("click",onclick_img1)})
+function nextEpisode(season) {
+  const watched = new Set(season.logs.map(log => log.number));
+  let number = 1;
+  while (watched.has(number)) number += 1;
+  return number;
+}
 
-// --------watch_list-----------------------------------------------------------
-document.addEventListener("DOMContentLoaded",()=>{
-    const list_container = document.querySelector("#watch_list");
-    list_container.addEventListener("click",async(e)=>{
-        if (e.target.closest(".handle_search")){
-            const row = e.target.closest(".handle_search")
-            await handleSearch(row.dataset.id)}
-    })
+function editShow(show) {
+  openEditor("編輯作品",
+    field("中文片名", textInput("title", show.title)) +
+    field("日文片名", textInput("japanese", show.japanese)) +
+    field("英文片名", textInput("english", show.english)), data => {
+      const title = data.title.trim();
+      if (!title) return "請輸入作品名稱。";
+      const titles = { title, japanese: data.japanese.trim(), english: data.english.trim() };
+      Object.assign(show, titles);
+      save("已更新作品");
+    });
+}
+
+function editSeason(season) {
+  openEditor("編輯本季",
+    field("季別或名稱", textInput("title", season.title, "例如第 2 季")) +
+    field("作品類型", select("type", ["TV", "劇場版", "OVA", "特別篇"], season.type)) +
+    field("播出年份", textInput("year", season.year, "", "number")) +
+    field("播出季度", select("quarter", quarters, season.quarter, "未設定")) +
+    field("總集數", textInput("total", season.total, "未知時留空", "number")), data => {
+      if (!data.title.trim()) return "請輸入季別或名稱。";
+      const total = data.total ? Number(data.total) : null;
+      if (total != null && (total < 1 || total > 1000 || season.logs.some(log => log.number > total))) {
+        return "總集數須介於 1 至 1000，且不能少於已記錄的最高集數。";
+      }
+      const values = { title: data.title.trim(), type: data.type, year: data.year || null, quarter: data.quarter, total };
+      Object.assign(season, values);
+      save("已更新本季");
+    });
+}
+
+function editLog(season, log) {
+  openEditor(log ? "編輯觀看紀錄" : "補登集數",
+    field("集數", textInput("number", log?.number ?? nextEpisode(season), "", "number")) +
+    field("單集標題", textInput("title", log?.title)) +
+    field("觀看日期", textInput("date", log?.date ?? dateToday(), "", "date")), data => {
+      const number = Number(data.number);
+      if (!Number.isInteger(number) || number < 1 || (season.total != null && number > season.total)) return "請輸入有效集數。";
+      if (season.logs.some(existing => existing !== log && existing.number === number)) return "這一集已經有觀看紀錄。";
+      const values = { number, date: data.date || dateToday(), title: data.title.trim() };
+      if (log) Object.assign(log, values);
+      else season.logs.push(values);
+      saveProgress(season, "已儲存觀看紀錄");
+    });
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.page) navigate(button.dataset.page);
+  const { action: kind, id } = button.dataset;
+  if (!kind) return;
+  const seasonId = button.closest("[data-season-id]")?.dataset.seasonId;
+  const showId = button.closest("[data-show-id]")?.dataset.showId;
+  const show = library.find(item => item.id === showId);
+  const season = show?.seasons.find(item => item.id === seasonId);
+  const targetShow = library.find(item => item.id === id);
+  const log = season?.logs.find(item => item.number === Number(id));
+  switch (kind) {
+    case "search-mode":
+      Object.assign(search, { mode: id, year: "", quarter: "", seriesId: "" });
+      render();
+      break;
+    case "status-filter": filter.status = id; render(); break;
+    case "close-preview": {
+      const card = button.closest("details");
+      card.open = false;
+      card.querySelector("summary").focus();
+      break;
+    }
+    case "increment": {
+      const number = nextEpisode(season);
+      if (season.total != null && number > season.total) { notify("這一季已經看完"); break; }
+      season.logs.push({ number, title: "", date: dateToday() });
+      saveProgress(season, `已登記第 ${number} 集`);
+      break;
+    }
+    case "finish":
+      confirm("整季看完", "將以今天的日期補登剩餘集數，既有觀看紀錄會保留。", "標記為看完", () => {
+        const watched = new Set(season.logs.map(entry => entry.number));
+        const date = dateToday();
+        for (let number = 1; number <= season.total; number += 1) {
+          if (!watched.has(number)) season.logs.push({ number, title: "", date });
+        }
+        saveProgress(season, "已標記整季看完");
+      }, false);
+      break;
+    case "edit-show": editShow(targetShow); break;
+    case "find-seasons": findSeasons(targetShow); break;
+    case "edit-season": editSeason(season); break;
+    case "add-log": editLog(season); break;
+    case "edit-log": editLog(season, log); break;
+    case "delete-show": {
+      const logs = targetShow.seasons.reduce((sum, entry) => sum + entry.logs.length, 0);
+      const titles = targetShow.seasons.map(entry => entry.title).join("、");
+      confirm(`刪除《${targetShow.title}》？`, `將刪除這部作品、${targetShow.seasons.length} 個季度或條目${titles ? `（${titles}）` : ""}及 ${logs} 筆觀看紀錄。`, "刪除作品", () => {
+        library = library.filter(item => item !== targetShow);
+        save("已刪除作品");
+      });
+      break;
+    }
+    case "delete-season":
+      confirm(`刪除《${show.title}》${season.title}？`, `將一併刪除本季的 ${season.logs.length} 筆觀看紀錄。`, "刪除本季", () => {
+        show.seasons = show.seasons.filter(item => item !== season);
+        save("已刪除本季");
+      });
+      break;
+    case "delete-log":
+      confirm(`刪除第 ${log.number} 集紀錄？`, `將移除《${show.title}》${season.title}第 ${log.number} 集的觀看紀錄，並重新計算進度。`, "刪除紀錄", () => {
+        season.logs = season.logs.filter(item => item !== log);
+        saveProgress(season, "已刪除觀看紀錄", true);
+      });
+      break;
+  }
 });
-// --------season_info-----------------------------------------------------------
-document.addEventListener("DOMContentLoaded",()=>{
-    document.querySelector(
-        "#resolve_search_confirm").addEventListener("click",async()=>{await
-            handleSearch(getElement('#resolve_title'))})
+
+main.addEventListener("submit", event => {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  if (event.target.id === "search-form") {
+    Object.assign(search, Object.fromEntries(data), { mode: "全部", seriesId: "" });
+    render();
+  } else if (event.target.id === "filter-form") {
+    Object.assign(filter, Object.fromEntries(data));
+    render();
+  } else if (event.target.matches("[data-import-form]")) {
+    const source = catalog.find(item => item.id === event.target.dataset.showId);
+    const chosen = new Set(data.getAll("season"));
+    const seasons = source.seasons.filter(season => chosen.has(season.id) && !inLibrary(season.id));
+    if (!seasons.length) return;
+    const existing = library.find(item => item.id === source.id);
+    if (existing) existing.seasons.push(...seasons.map(season => tracked(season)));
+    else library.push({ ...source, seasons: seasons.map(season => tracked(season)) });
+    Object.assign(filter, { title: "", year: "", quarter: "", total: "", rating: "", status: "全部" });
+    save(`已加入待看清單，共 ${seasons.length} 個項目`, () => {
+      byId("search-results").querySelectorAll("[data-result-id]").forEach(refreshImport);
+    });
+    event.target.closest("details").querySelector("summary").focus();
+  }
 });
 
-document.addEventListener("DOMContentLoaded",()=>{
-    const container = document.querySelector("#season_info");
-    container.addEventListener("click",async(e)=>{
-        const id = e.target.dataset.id
-        if(e.target.matches(".delete_season")){
-            await delete_season(id);
-        }
-        else if (e.target.matches(".update_season")){
-            await update_season(id);
-        }
-        else if (e.target.closest(".get_episodes")){
-            const row = e.target.closest(".get_episodes")
-            await get_episodes(row.dataset.id);
-        }
-        else if(e.target.matches(".append_episode")){
-            const season = e.target.dataset.value
-            await append_episode(id,season);
-        }
-        else if(e.target.matches(".finish_all_episode")){
-            const season = e.target.dataset.value
-            await finish_all_episode(id,season);
-        }
-        else if(e.target.matches(".delete_episode")){
-            await delete_episode(id);
-        }
-        else if(e.target.matches(".update_episode")){
-            const season = e.target.dataset.value
-            await update_episode(id,season);
-        }
-    })
-});
-// --------blur_search-----------------------------------------------------------
-
-document.addEventListener("DOMContentLoaded",()=>{
-    document.querySelector("#click_blur_search").addEventListener(
-        "click",()=>{open_search("click_blur_search")})
+main.addEventListener("change", event => {
+  const control = event.target;
+  if (control.matches("[data-season-status], [data-season-rating]")) {
+    const group = control.closest("[data-show-id]");
+    const show = library.find(item => item.id === group.dataset.showId);
+    const { seasonId } = control.closest("[data-season-id]").dataset;
+    const season = show.seasons.find(item => item.id === seasonId);
+    const isStatus = control.hasAttribute("data-season-status");
+    season[isStatus ? "status" : "rating"] = control.value;
+    save("已更新本季");
+    const field = isStatus ? "data-season-status" : "data-season-rating";
+    const updatedControl = main.querySelector(`[data-season-id="${CSS.escape(seasonId)}"] [${field}]`);
+    const summary = main.querySelector(`[data-show-id="${CSS.escape(show.id)}"] summary`);
+    (updatedControl || summary || main.querySelector('[data-action="status-filter"][aria-pressed="true"]'))?.focus();
+    return;
+  }
+  if (event.target.form?.matches("[data-import-form]")) {
+    updateImportButton(event.target.form);
+  }
 });
 
-document.addEventListener("DOMContentLoaded",()=> {
-    const container = document.querySelector("#blur_search");
-    container.addEventListener("click",async(e)=>{
-        if (e.target.closest(".handleSearch")){
-            const row = e.target.closest(".handleSearch")
-            await handleSearch(row.dataset.id)
-        }
-        if (e.target.closest(".blur_search")){
-            await blur_search()
-        }
-        if (e.target.closest(".blur_clean")){
-            await blur_clean()
-        }
-    })
-})
+byId("search-results").addEventListener("toggle", event => {
+  const card = event.target;
+  if (card.matches("[data-result-id]") && card.open && !card.dataset.previewArtworkLoaded) {
+    setSearchArtwork(card);
+  }
+}, true);
 
-// --------status_search-----------------------------------------------------------
-document.addEventListener("DOMContentLoaded",()=>{
-    document.querySelector("#click_status_search").addEventListener(
-        "click",()=>{open_search("click_status_search")})
-});
-
-document.addEventListener("DOMContentLoaded",()=> {
-    const container = document.querySelector("#status_search");
-    container.addEventListener("click",async(e)=>{
-        if (e.target.closest(".handleSearch")){
-            const row = e.target.closest(".handleSearch")
-            await handleSearch(row.dataset.id);
-        }
-        if (e.target.closest(".status_search")){
-            await status_search()
-        }
-        if (e.target.closest(".status_clean")){
-            await status_clean()
-        }
-    })
-})
-
-
+render();

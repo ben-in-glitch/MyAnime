@@ -1,7 +1,5 @@
 from collections import deque
 
-from project import utilities
-
 if __package__:
     from . import anilist_request as ar
     from . import bangumi_request as br
@@ -61,6 +59,8 @@ class SearchAnimeService:
                 "type": anime["type"],
                 "format": anime["format"],
                 "genres": anime["genres"],
+                "bannerImage": anime.get("bannerImage"),
+                "coverImage": anime.get("coverImage"),
             })
 
             for edge in edges:
@@ -105,8 +105,9 @@ class StoreAnimeService:
         else:
             _, anime_id = self.db.anime_get_or_create(title =title, title_jp=title_jp)
 
-            
+        self.db.set_anime_banner(anime_id, collection[0].get("bannerImage"))
         for anime in collection:
+            cover = anime.get("coverImage") or {}
             try:
                 self.db.season_status_get_or_create(fk=anime_id,
                                             anilist_id=anime["id"],
@@ -114,7 +115,8 @@ class StoreAnimeService:
                                             season_title = anime["subtitle"],
                                             total_episodes=anime["episodes"],
                                             air_year=anime["seasonYear"], 
-                                            air_season=anime["season"])
+                                            air_season=anime["season"],
+                                            cover_image=cover.get("extraLarge") or cover.get("large") or cover.get("medium"))
             except Exception as e:
                 print(e)
         return "Done"

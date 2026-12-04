@@ -9,14 +9,16 @@ from pathlib import Path
 anime = '''CREATE TABLE IF NOT EXISTS anime (
                 id INTEGER PRIMARY KEY,
                 title TEXT NOT NULL UNIQUE,
-                title_jp TEXT
+                title_jp TEXT,
+                title_en TEXT, 
+                banner_image TEXT
 )'''
 
 season_status = '''CREATE TABLE IF NOT EXISTS season_status (
                 id INTEGER PRIMARY KEY,
                 anime_id INTEGER NOT NULL,
                 anilist_id INTEGER UNIQUE,
-                season TEXT NOT NULL,
+                type TEXT,
                 status TEXT NOT NULL
                     CHECK(status IN ('plan','watching','finished','next','quit')),
                 season_title TEXT,
@@ -24,6 +26,7 @@ season_status = '''CREATE TABLE IF NOT EXISTS season_status (
                 air_year INTEGER,
                 air_season TEXT CHECK (air_season IN ('','winter','spring','summer','fall')) DEFAULT '',
                 rate INTEGER CHECK(rate between -1 and 5) DEFAULT -1,
+                cover_image TEXT,
                 FOREIGN KEY (anime_id)
                     REFERENCES anime(id)
                     ON DELETE CASCADE
@@ -123,16 +126,26 @@ class AnimeDB:
             cur = conn.cursor()
             return cur.execute(update,params).rowcount > 0
 
+    def set_anime_banner(self, anime_id, banner_image):
+        if banner_image:
+            with self.get_connection() as conn:
+                conn.execute("UPDATE anime SET banner_image = ? WHERE id = ?", (banner_image, anime_id))
+
 # ----------------------------season_status---------------------------------
-    def season_status_get_or_create(self,fk,anilist_id,season,status="plan",season_title = None,total_episodes = None,air_year = None,air_season = None,rate = -1):
+    def season_status_get_or_create(self,fk,anilist_id,season,status="plan",season_title = None,total_episodes = None,air_year = None,air_season = None,rate = -1, cover_image=None):
         # select = "SELECT * FROM season_status WHERE anime_id = ? AND season = ?"
-        insert = "INSERT INTO season_status (anime_id,anilist_id,season,status,season_title,total_episodes,air_year,air_season,rate) VALUES (?,?,?,?,?,?,?,?,?)"
+        insert = (
+            "INSERT INTO season_status "
+            "(anime_id,anilist_id,season,status,season_title,total_episodes,air_year,air_season,rate,cover_image) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(anilist_id) DO UPDATE "
+            "SET cover_image = excluded.cover_image WHERE excluded.cover_image IS NOT NULL"
+        )
         with self.get_connection() as conn:
             cur = conn.cursor()
             # res = cur.execute(select,(fk,season)).fetchone()
             # if not res:
             air_season = air_season.lower() if air_season else None
-            params = [fk,anilist_id, season, status.lower(), season_title, total_episodes, air_year, air_season, rate]
+            params = [fk,anilist_id, season, status.lower(), season_title, total_episodes, air_year, air_season, rate, cover_image]
             cur.execute(insert,params)
             return True, cur.lastrowid
 
@@ -256,6 +269,7 @@ class AnimeDB:
         select = ("SELECT a.id AS id, "
                   "a.title AS anime_title, "
                   "a.title_jp AS anime_title_jp, "
+                  "a.banner_image AS banner_image, "
                   "ss.season_count AS season_count, "
                   "ss.total_eps AS total_eps, "
                   "ss.avg_rate AS avg_rate, "
@@ -278,6 +292,8 @@ class AnimeDB:
         fields, params = self.season_status_arguments(anime_id,season,status,season_title,total_episodes,air_year,air_season,rate)
         select = (f"SELECT a.id AS id, "
                   f"s.id AS season_status_id, "
+                  f"s.anilist_id AS anilist_id, "
+                  f"s.cover_image AS cover_image, "
                   f"a.title AS anime_title, "
                   f"s.season AS season, "
                   f"s.season_title AS season_title, "

@@ -10,6 +10,28 @@ else:
 URL = "https://graphql.anilist.co"
 
 
+def anime_artwork(anilist_ids):
+    query = """
+    query ($ids: [Int]) {
+      Page(page: 1, perPage: 50) {
+        media(id_in: $ids, type: ANIME) {
+          id
+          bannerImage
+          coverImage { extraLarge large medium }
+        }
+      }
+    }
+    """
+    response = requests.post(
+        URL, json={"query": query, "variables": {"ids": anilist_ids}}, timeout=10
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("errors"):
+        raise ValueError("AniList returned an artwork query error")
+    return payload["data"]["Page"]["media"]
+
+
 def seasonal_anime(year, season):
     query = """
     query ($year: Int, $season: MediaSeason) {
@@ -26,6 +48,8 @@ def seasonal_anime(year, season):
           episodes
           status
           genres
+          bannerImage
+          coverImage { extraLarge large medium }
           relations {
             edges {
                 relationType
@@ -71,6 +95,8 @@ def search_anime(title):
           status
           type
           genres
+          bannerImage
+          coverImage { extraLarge large medium }
           relations {
             edges {
                 relationType
@@ -115,6 +141,8 @@ def search_anime_by_id(anilist_id):
           format
           type
           genres
+          bannerImage
+          coverImage { extraLarge large medium }
           relations {
             edges {
                 relationType
@@ -164,6 +192,6 @@ def get_anime_chinese(animes:list[dict]):
     return animes
 
 if __name__ == "__main__":
-  a = search_anime("")
-  res = search_anime_by_id(356774)
-  print(res)
+  a = search_anime("鬼滅")
+  #res = search_anime_by_id(356774)
+  print(a)

@@ -2,7 +2,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from .db import AnimeDB
-from fastapi import FastAPI, Query, Body
+from fastapi import FastAPI, Query, Body, HTTPException
+from requests import RequestException
 from datetime import date
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Annotated,Literal
@@ -275,10 +276,20 @@ def lookup_anime_external_japanese(title:str):
 def lookup_pick_anime(anilist_id:int):
     return SearchAnimeService().search_quel(anilist_id)
 
+@app.get("/lookup/anime_artwork")
+def lookup_anime_artwork(
+    anilist_ids: Annotated[list[int], Query(min_length=1, max_length=50)],
+):
+    try:
+        return project.anilist_request.anime_artwork(list(dict.fromkeys(anilist_ids)))
+    except (RequestException, ValueError, KeyError, TypeError) as error:
+        raise HTTPException(status_code=502, detail="Unable to load AniList artwork") from error
+
 @app.post("/store_anime")
 def store_anime(anilist_id:int):
     collection = SearchAnimeService().search_quel(anilist_id)
     return StoreAnimeService(db).save_collection(collection)
+
 
 
 
