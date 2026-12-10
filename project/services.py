@@ -5,11 +5,9 @@ import re
 if __package__:
     from . import anilist_request as ar
     from . import bangumi_request as br
-    from . import utilities as util
 else:
     import anilist_request as ar
     import bangumi_request as br
-    import utilities as util
 
 class SearchAnimeService:
     def __init__(self):
@@ -115,20 +113,6 @@ class SearchAnimeService:
 
         return self.collection
 
-    def organise_anime(self):
-        if not self.collection:
-            return None
-
-        main_title = self.collection[0]["title"]
-
-        for anime in self.collection:
-            anime["subtitle"] = util.extract_subtitle(
-                main_title, anime["title"]
-            )
-
-
-        return self.collection
-
 class StoreAnimeService:
     def __init__(self,db):
         self.db = db
@@ -136,8 +120,9 @@ class StoreAnimeService:
     def save_collection(self,collection):
         if not collection:
             return False
-        title = collection[0]["title"]
-        title_jp = collection[0]["title_jp"]
+        first = collection[0]
+        title_jp = first.get("title_jp")
+        title = first.get("title") or title_jp or first.get("title_en") or f"AniList {first['id']}"
 
         for anime in collection:
             existing = self.db.is_anilist_id_existing(anime["id"])
@@ -154,7 +139,7 @@ class StoreAnimeService:
                 self.db.season_status_get_or_create(fk=anime_id,
                                             anilist_id=anime["id"],
                                             season=anime["format"],
-                                            season_title = anime["subtitle"],
+                                            season_title=anime.get("title") or anime.get("title_jp") or anime.get("title_en"),
                                             total_episodes=anime["episodes"],
                                             air_year=anime["seasonYear"], 
                                             air_season=anime["season"],
