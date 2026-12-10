@@ -1,4 +1,4 @@
-import requests
+import requests, time
 
 if __package__:
     from .wikidata_request import get_chinese_titles
@@ -10,11 +10,39 @@ else:
 URL = "https://graphql.anilist.co"
 
 
-def seasonal_anime(year, season):
+def anime_artwork(anilist_ids):
     query = """
-    query ($year: Int, $season: MediaSeason) {
+    query ($ids: [Int]) {
       Page(page: 1, perPage: 50) {
-        media(type: ANIME, seasonYear: $year, season: $season) {
+        media(id_in: $ids, type: ANIME) {
+          id
+          bannerImage
+          coverImage { extraLarge large medium }
+        }
+      }
+    }
+    """
+    response = requests.post(
+        URL, json={"query": query, "variables": {"ids": anilist_ids}}, timeout=10
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("errors"):
+        raise ValueError("AniList returned an artwork query error")
+    return payload["data"]["Page"]["media"]
+
+
+def seasonal_anime(year, season, page=None):
+    query = """
+    query ($year: Int, $season: MediaSeason, $page: Int!) {
+      Page(page: $page, perPage: 50) {
+        pageInfo { hasNextPage }
+        media(
+          type: ANIME
+          seasonYear: $year
+          season: $season
+          countryOfOrigin_not_in: ["CN"]
+        ) {
           id
           title {
             romaji
@@ -26,6 +54,8 @@ def seasonal_anime(year, season):
           episodes
           status
           genres
+          bannerImage
+          coverImage { extraLarge large medium }
           relations {
             edges {
                 relationType
@@ -45,14 +75,16 @@ def seasonal_anime(year, season):
       }
     }
     """
-    variables = {"year": year, "season": season}
-    response = requests.post(URL, json={"query": query, "variables": variables})
-    if response.status_code == 200:
-        res = response.json()["data"]["Page"]["media"] 
-        
-        return get_anime_chinese(res)
-    else:
-        raise Exception(f"Query failed with status code {response.status_code}: {response.text}")
+    variables = {"year": year, "season": season, "page": page if page is not None else 1}
+    response = requests.post(URL, json={"query": query, "variables": variables}, timeout=15)
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("errors"):
+        raise ValueError("AniList returned a seasonal query error")
+    result = payload["data"]["Page"]
+    if page is None:
+        return result["media"]
+    return {"media": result["media"], "hasNextPage": result["pageInfo"]["hasNextPage"]}
 
 def search_anime(title):
     query = """
@@ -71,6 +103,8 @@ def search_anime(title):
           status
           type
           genres
+          bannerImage
+          coverImage { extraLarge large medium }
           relations {
             edges {
                 relationType
@@ -91,14 +125,14 @@ def search_anime(title):
     }
     """
     variables = {"search": title}
-    response = requests.post(URL, json={"query": query, "variables": variables})
+    response = requests.post(URL, json={"query": query, "variables": variables}, timeout=15)
     if response.status_code == 200:
         return response.json()["data"]["Page"]["media"] 
     
     else:
         raise Exception(f"Query failed with status code {response.status_code}: {response.text}")
 
-def search_anime_by_id(anilist_id):
+def search_anime_by_id(anilist_id, *, include_chinese=True):
     query = """
     query ($id: Int!) {
         Media(id: $id, type: ANIME) {
@@ -115,6 +149,8 @@ def search_anime_by_id(anilist_id):
           format
           type
           genres
+          bannerImage
+          coverImage { extraLarge large medium }
           relations {
             edges {
                 relationType
@@ -147,7 +183,17 @@ def search_anime_by_id(anilist_id):
     anime = payload["data"]["Media"]
     if anime is None:
         return None
-    return get_anime_chinese([anime])
+    return get_anime_chinese([anime]) if include_chinese else [anime]
+
+
+def get_bangumi_chinese_title(native: str | None):
+    if not native:
+        return None
+    try:
+        matches = bangumi_search_anime(native, limit=5)
+    except requests.RequestException:
+        return None
+    return matches[0].get("name_cn") if matches else None
 
 
 def get_anime_chinese(animes:list[dict]):
@@ -157,13 +203,21 @@ def get_anime_chinese(animes:list[dict]):
         anime_id = anime["id"]
         if anime_id in chinese_titles:
             anime["title"]["chinese"] = chinese_titles.get(anime_id)
-        else:
-            bangumi_results = bangumi_search_anime(anime["title"]["native"], limit=5)
-            anime["title"]["chinese"] = bangumi_results[0].get("name_cn") if bangumi_results else None
+        elif anime["title"].get("native"):
+            anime["title"]["chinese"] = get_bangumi_chinese_title(anime["title"]["native"])
 
     return animes
 
 if __name__ == "__main__":
-  a = search_anime("")
-  res = search_anime_by_id(356774)
-  print(res)
+  a = search_anime("無職転生 ～異世界行ったら本気だす～ 第2クール")
+  #res = search_anime_by_id(356774)
+  for i in a:
+      print(i["id"])
+    # start = time.time()
+    # r = seasonal_anime(2026,"SUMMER")
+    # for i in r :
+    #     print(r)
+    # end = time.time()
+    # print("processing time", end-start)
+
+

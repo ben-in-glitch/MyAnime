@@ -1,4 +1,5 @@
-import requests
+import requests, time
+from unicodedata import normalize
 
 URL = "https://api.bgm.tv"
 
@@ -13,7 +14,27 @@ SEASONS = {
     "FALL": [10, 11, 12]
 }
 
-def bangumi_search_anime(keyword: str, limit: int = 5):
+def _search_names(anime):
+    yield anime.get("name")
+    yield anime.get("name_cn")
+    for entry in anime.get("infobox") or []:
+        if entry.get("key") not in ("别名", "別名"):
+            continue
+        value = entry.get("value")
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, list):
+            yield from (alias.get("v") for alias in value)
+
+
+def bangumi_search_anime(
+    keyword: str,
+    limit: int = 30,
+    *,
+    year: int | None = None,
+    season: str | None = None,
+    include_related: bool = False,
+):
 
     payload = {
         "keyword": keyword,
@@ -21,6 +42,16 @@ def bangumi_search_anime(keyword: str, limit: int = 5):
             "type": [2]
         }
     }
+    if season and year is None:
+        raise ValueError("A season filter requires a year")
+    if year is not None:
+        month = SEASONS[season][0] if season else 1
+        next_month = month + 3 if season else 13
+        end_year, end_month = (year + 1, 1) if next_month == 13 else (year, next_month)
+        payload["filter"]["air_date"] = [
+            f">={year:04d}-{month:02d}-01",
+            f"<{end_year:04d}-{end_month:02d}-01",
+        ]
 
     response = requests.post(
         f"{URL}/v0/search/subjects",
@@ -33,16 +64,31 @@ def bangumi_search_anime(keyword: str, limit: int = 5):
     response.raise_for_status()
     from opencc import OpenCC
     cc = OpenCC("s2twp")
-    res = response.json()["data"]
-    output = []
-    for anime in res:
-        if "name_cn" in anime and anime["name_cn"]:
+    results = response.json().get("data") or []
+    for anime in results:
+        if anime.get("name_cn"):
             anime["name_cn"] = cc.convert(anime["name_cn"])
-            if keyword in anime["name_cn"] or keyword in anime["name"]:
-                output.append(anime)
 
+    if not include_related:
+        return [
+            anime for anime in results
+            if anime.get("name_cn") and (keyword in anime["name_cn"] or keyword in anime["name"])
+        ]
 
-    return output
+    def normalized(value):
+        return " ".join(cc.convert(normalize("NFKC", value)).casefold().split())
+
+    query = normalized(keyword)
+
+    def relevance(anime):
+        names = [normalized(name) for name in _search_names(anime) if name]
+        if query and query in names:
+            return 0
+        if query and any(query in name for name in names):
+            return 1
+        return 2
+
+    return sorted(results, key=relevance)
 
 
 
@@ -94,6 +140,14 @@ def get_seasonal_anime(year: int, season: str):
     return animes
 
 if __name__ == "__main__":
-    r = bangumi_search_anime("無職転生 ～異世界行ったら本気だす～")
+    r = bangumi_search_anime("CLANNAD")
     for i in r:
         print(i["name_cn"],i["name"],i["id"])
+        print(i)
+    # start = time.time()
+    # r = get_seasonal_anime(2026,"SUMMER")
+    # for i in r:
+    #     print(i["name_cn"],i["name"],i["id"])
+    #     print(i)
+    # end = time.time()
+    # print("processing_time", end-start)

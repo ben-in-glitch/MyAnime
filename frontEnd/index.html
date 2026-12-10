@@ -1,411 +1,223 @@
-<!DOCTYPE html>
-<html lang="en">
-<!--2026-01-15-->
+<!doctype html>
+<html lang="zh-Hant">
 <head>
-    <meta charset="UTF-8">
-    <title>MyAnime</title>
-    <link rel="stylesheet" type="text/css" href="main.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyAnime|Dashboard</title>
+<link rel="stylesheet" href="./main.css">
 </head>
 <body>
-  <div class="welcome">
-    您好
-    <span id="achievement"></span>
-    : 已觀看
-    <span id="watched_season"></span>
-    季動畫
-    (<span id="watched_episode"></span>集)
+<header>
+  <div class="shell">
+    <button class="brand" type="button" data-page="library" aria-label="MyAnime，回到我的清單"><span class="mark" aria-hidden="true">✿</span>MyAnime v2.0</button>
+    <nav aria-label="主要導覽">
+      <button type="button" data-page="library" aria-current="page">我的清單</button>
+      <button type="button" data-page="explore">探索動畫</button>
+    </nav>
   </div>
-  <hr/>
-<!---------------------CRUD--------------------------->
-  <div class="frame">
-    <div class="left">
-
-      <div id="append_anime" class="search_box">
-          <label for ="anime_title">新增動畫:</label><input type = "text" id="anime_title" placeholder="請輸入動畫" maxlength="50">
-          <label for ="anime_title_jp">日文:</label><input type = "text" id="anime_title_jp" placeholder="請輸入動畫(日文)(選擇)" maxlength="50">
-
-          <button id="append_anime_confirm">確認</button>
-      </div>
-    <!---------------------search--------------------------->
-      <div id="resolve_search">
-        <label for ="resolve_title" style="display:none">搜尋
-        <input id="resolve_title" placeholder="動畫名稱">
-        <button id="resolve_search_confirm">搜尋</button>
-        </label>
-
-        <div id ="anime_info"></div>
-        <table class="card">
-          <thead id = "season_head" style="display:none">
-            <tr>
-              <td><button id="addSeason">新增一季</button></td>
-              <td>季</td>
-              <td>名稱</td>
-              <td>進度</td>
-              <td>狀態</td>
-              <td>上映年分|季節</td>
-              <td>評分</td>
-              <td>開始</td>
-              <td>結束</td>
-            </tr>
-          </thead>
-
-          <tbody id="season_info"></tbody>
-
-        </table>
-      </div>
-      <hr/>
-      <div id="other_search">
-        <span id="click_blur_search" class="hidden_button">找動畫</span> or
-        <span id="click_status_search" class="hidden_button">仔細找</span>
-
-        <div id="blur_search">
-          <div id="blur_search_input" class="search_box">
-            <label for ="blur_title"></label><input id ="blur_title" placeholder="動畫名稱">
-
-            <button class="blur_search">送出</button>
-            <button class="blur_clean">清除</button>
-          </div>
-
-          <div id="blur_search_result" class="card">
-            <table>
-              <thead id="blur_thead" style="display:none">
-                <tr>
-                  <td>動畫名稱</td>
-                  <td>名稱(日文)</td>
-                  <td>總季數</td>
-                  <td>總集數</td>
-                  <td>平均分數</td>
-                  <td>開始觀看</td>
-                  <td>結束觀看</td>
-                </tr>
-              </thead>
-              <tbody id="blur_search_container"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div id="status_search" style="display:none">
-          <div id="status_search_input">
-            <div class="status-search-row">
-              <label for="input_status">狀態:</label>
-              <select id="input_status">
-                <option value=""></option>
-                <option value="plan">待看中</option>
-                <option value="next">馬上看</option>
-                <option value="watching">觀看中</option>
-                <option value="finished">看完了</option>
-                <option value="quit">棄追</option>
-              </select>
-            </div>
-            <div class="status-search-row">
-              <label for="input_air_year">上映年分:</label>
-              <input id="input_air_year" type="number" placeholder="ex.2025" min="1900" max="2999">
-            </div>
-            <div class="status-search-row">
-              <label for="input_air_season">上映季節:</label>
-              <select id="input_air_season">
-                <option value=""></option>
-                <option value="winter">冬(1,2,3)</option>
-                <option value="spring">春(4,5,6)</option>
-                <option value="summer">夏(7,8,9)</option>
-                <option value="fall">秋(10,11,12)</option>
-              </select>
-            </div>
-            <div class="status-search-row">
-              <label for="input_rate">我的評分:</label>
-              <select id="input_rate">
-                <option value=""></option>
-                <option value="-1">-1</option>
-                <option value="0">0</option>
-                <option value="1">1</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-                <option value="4">4</option>
-                <option value="5">5</option>
-              </select>
-            </div>
-            <div class="status-search-row">
-              <label for="input_season">第幾季:</label>
-              <input id="input_season" type="text" placeholder="ex. 1" maxlength="50">
-            </div>
-            <div class="status-search-row">
-              <label for="input_total_episodes">總共幾集:</label>
-              <input id="input_total_episodes" type="number" placeholder="ex. 12" min="0" max="1000">
-            </div>
-            <button class="status_search" data-id="true">送出</button>
-            <button class="status_clean" data-id="false">清除</button>
-          </div>
-
-          <div id="status_search_result">
-            <table class="card">
-              <thead id="status_thead" style="display:none">
-                <tr>
-                  <td>動畫名稱</td>
-                  <td>季</td>
-                  <td>季名稱</td>
-                  <td>狀態</td>
-                  <td>上映年分</td>
-                  <td>上映季節</td>
-                  <td>目前集數</td>
-                  <td>總集數</td>
-                  <td>我的評分</td>
-                </tr>
-              </thead>
-              <tbody id="status_search_container">
-              </tbody>
-
-            </table>
-          </div>
-        </div>
-      </div>
-      <div id="img">
-        <img id="img1" class="img" src=""  alt/>
-      </div>
-    </div>
-
-  <!---------------------list--------------------------->
-    <div class="right">
-      <div id="watch_list">
-        <div>
-          觀看中:
-          <div id="watching" class="list-item">
-          </div>
-        </div>
-        <div>
-          馬上看:
-          <div id="next" class="list-item">
-          </div>
-        </div>
-        <div>
-          待看中:
-          <div id="plan" class="list-item">
-          </div>
-        </div>
-      </div>
-    </div>
-
+</header>
+<div class="shell">
+  <div class="achievement" aria-label="我的觀看成就" aria-live="polite">
+    <strong id="achievement"></strong>
+    <span id="achievement-seasons"></span>
+    <span id="achievement-episodes"></span>
   </div>
-
-<!----------------- dialog------------------------------------------->
-  <dialog id="update_anime">
-    <div class="action">修改動畫</div>
-    <form method="dialog">
-      <p class="form-row">
-        <label for="update_title">動畫名稱*:</label>
-        <input id="update_title" type="text" placeholder="update_title" maxlength="50">
-      </p>
-      <p class="form-row">
-        <label for="update_title_jp">名稱(日文):</label>
-        <input id="update_title_jp" type="text" placeholder="title_jp" maxlength="50">
-      </p>
-      <div class="action">
-        <button value="true">送出</button>
-        <button value="false">關閉</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="append_season">
-    <div>
-      <div class="show_anime action"></div>
-      <div class="action">新增</div>
-    </div>
-    <form method = "dialog">
-      <p class="form-row">
-        <label for="season">第幾季*:</label>
-        <input id="season" type="text" placeholder="season" maxlength="50">
-      </p>
-      <p class="form-row">
-        <label for="status">狀態:</label>
-        <select id="status">
-          <option value="plan">待看中</option>
-          <option value="next">馬上看</option>
-          <option value="watching">觀看中</option>
-          <option value="finished">看完了</option>
-          <option value="quit">棄追</option>
-        </select>
-      </p>
-      <p class="form-row">
-        <label for="season_title">季名稱:</label>
-        <input id="season_title" type="text"placeholder="season_title" maxlength="50">
-      </p>
-      <p class="form-row">
-        <label for="total_episodes">總集數:</label>
-        <input id="total_episodes" type="number" placeholder="預設12集" min="0" max="1000">
-      </p>
-      <p class="form-row">
-        <label for="air_year">上映年分:</label>
-        <input id="air_year" type="number" placeholder="2026" min="1900" max="2999">
-      </p>
-      <p class="form-row">
-        <label for="air_season">上映季節:</label>
-        <select id="air_season">
-          <option value=""></option>
-          <option value="winter">冬(1,2,3)</option>
-          <option value="spring">春(4,5,6)</option>
-          <option value="summer">夏(7,8,9)</option>
-          <option value="fall">秋(10,11,12)</option>
-        </select>
-      </p>
-      <p class="form-row">
-        <label for="rate">我的評分:</label>
-          <select id="rate">
-          <option value="-1">-1</option>
-          <option value="0">0</option>
-          <option value="1">1</option>
-          <option value="2">2</option>
-          <option value="3">3</option>
-          <option value="4">4</option>
-          <option value="5">5</option>
-        </select>
-      </p>
-      <div class="action">
-        <button value="true">送出</button>
-        <button value="false">關閉</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="update_seasons">
-    <div>
-      <div class="show_anime action"></div>
-      <div class="action">修改</div>
-    </div>
-    <form method="dialog">
-      <p class="form-row">
-        <label for="update_season">季:</label>
-        <input id="update_season" type="text" placeholder="季" readonly>
-      </p>
-      <p class="form-row">
-        <label for="update_status">狀態*:</label>
-        <select id="update_status">
-          <option value="plan">待看中</option>
-          <option value="next">馬上看</option>
-          <option value="watching">觀看中</option>
-          <option value="finished">看完了</option>
-          <option value="quit">棄追</option>
-        </select>
-      </p>
-      <p class="form-row">
-        <label for="update_season_title">季名稱:</label>
-        <input id="update_season_title" type="text" placeholder="season_title" maxlength="50">
-      </p>
-      <p class="form-row">
-        <label for="update_total_episodes">總集數:</label>
-        <input id="update_total_episodes" type="number" placeholder="預設12集" min="0" max="1000">
-      </p>
-      <p class="form-row">
-        <label for="update_air_year">上映年分:</label>
-        <input id="update_air_year" type="number" placeholder="2026" min="1900" max="2999">
-      </p>
-      <p class="form-row">
-        <label for="update_air_season">上映季節:</label>
-        <select id="update_air_season">
-          <option value=""></option>
-          <option value="winter">冬(1,2,3)</option>
-          <option value="spring">春(4,5,6)</option>
-          <option value="summer">夏(7,8,9)</option>
-          <option value="fall">秋(10,11,12)</option>
-        </select>
-      </p>
-      <p class="form-row">
-        <label for="update_rate">我的評分:</label>
-          <select id="update_rate">
-            <option value="-1">-1</option>
-            <option value="0">0</option>
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-        </select>
-      </p>
-
-      <div class="action">
-        <button value="true">送出</button>
-        <button value="false">關閉</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="append_episode">
-    <div>
-      <div class="show_anime action"></div>
-      <div class="action">第<span class="show_season"></span>季:新增</div>
-    </div>
-    <form method="dialog">
-      <p class="form-row">
-        <label for="episode">集數*:</label>
-        <input id="episode" type="number" placeholder="episode" min="0" max="1000">
-      </p>
-      <p class="form-row">
-        <label for="title">集名稱:</label>
-        <input id="title" type="text" placeholder="title" maxlength="50">
-      </p>
-      <p class="form-row">
-        <label for="watch_date">觀看日期:</label>
-        <input id="watch_date" type="date" placeholder="YYYY-MM-DD(預設今天)" min="1900-01-01" max="2999-12-31">
-      </p>
-      <div class="action">
-        <button value="true">送出</button>
-        <button value="false">關閉</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="update_episodes">
-    <form method="dialog">
-      <div>
-        <div class="show_anime action"></div>
-        <div class="action">第<span class="show_season"></span>季:修改</div>
-      </div>
-        <p class="form-row">
-          <label for="update_episode">集數:</label>
-          <input id="update_episode" type="number" placeholder="episode" readonly>
+  <main id="main">
+    <section data-view="explore" hidden>
+      <h1 tabindex="-1">探索動畫</h1>
+      <section class="panel">
+        <div class="actions">
+          <button type="button" data-action="search-mode" data-id="search_anime" aria-pressed="true">搜尋動畫</button>
+          <button type="button" data-action="search-mode" data-id="search_season" aria-pressed="false">季度動畫</button>
+        </div>
+        <form id="search-form" class="filters spaced">
+          <label class="grow">作品名稱<input name="title" required placeholder="輸入中文、日文或英文片名"></label>
+          <button class="primary">搜尋動畫</button>
+        </form>
+        <form id="season-form" class="filters spaced" hidden>
+          <label>播出年份<input name="year" type="number" min="1" max="9998" required></label>
+          <label>播出季度<select name="quarter"></select></label>
+          <button class="primary">查詢</button>
+          <button type="button" data-action="current-season">回到當季</button>
+        </form>
+      </section>
+      <p id="search-hint" class="section panel empty">輸入片名搜尋動畫。</p>
+      <section class="section stack" id="search-results-section" hidden>
+        <div class="between"><h2>搜尋結果</h2><span class="meta" id="search-count"></span></div>
+        <p id="seasonal-loading" class="loading" role="status" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="search-loading-text">正在載入季度動畫…</span>
         </p>
-        <p class="form-row">
-          <label for="update_episode_title">集名稱:</label>
-          <input id="update_episode_title"  type="text" placeholder="title" maxlength="50">
-        </p>
-        <p class="form-row">
-          <label for="update_watch_date">觀看日期:</label>
-          <input id="update_watch_date" type="date" placeholder="YYYY-MM-DD(預設今天)" min="1900-01-01" max="2999-12-31">
-        </p>
-      <div class="action">
-        <button value="true">送出</button>
-        <button value="false">關閉</button>
+        <div id="search-results" class="stack"></div>
+        <p id="search-empty" class="panel empty" hidden>找不到符合條件的動畫。</p>
+        <div id="season-pagination" hidden>
+          <button type="button" data-action="load-more-season">載入更多</button>
+          <span id="season-pagination-status" class="meta" role="status"></span>
+        </div>
+      </section>
+    </section>
+
+    <section data-view="library">
+      <div class="between">
+        <h1 tabindex="-1">我的清單</h1>
+      </div>
+      <section class="panel">
+        <div class="actions" id="status-filters" aria-label="觀看狀態篩選"></div>
+        <form id="filter-form" class="filters spaced">
+          <label class="grow">作品名稱<input name="title" placeholder="搜尋清單"></label>
+          <label>年份<input name="year" type="number" min="0" placeholder="全部"></label>
+          <label>季度<select name="quarter"></select></label>
+          <label>總集數<input name="total" type="number" min="0" placeholder="全部"></label>
+          <label>個人評分<select name="rating"></select></label>
+          <button>篩選</button>
+        </form>
+      </section>
+      <section class="section stack">
+        <div id="library-groups" class="stack"></div>
+        <p id="library-empty" class="panel empty" hidden>目前沒有符合條件的收藏。</p>
+      </section>
+    </section>
+
+    <section id="recommendations" hidden aria-label="推薦給你">
+      <h2>推薦給你</h2>
+      <template><article><img alt=""><p>推薦理由</p><button>加入待看</button></article></template>
+    </section>
+  </main>
+</div>
+<template id="search-card">
+  <details class="panel group search-card" data-result-id>
+    <summary class="item">
+      <span data-cover></span>
+      <span class="copy">
+        <span class="search-card-titles" data-search-titles>
+          <strong data-title-zh></strong><br>
+          <span class="meta" data-title-ja lang="ja" hidden></span><br>
+          <span class="meta" data-title-en lang="en" hidden></span><br>
+        </span>
+        <span class="meta" data-anime-meta></span>
+      </span>
+      <span class="chip" data-saved-badge hidden>已收藏</span>
+      <span class="group-chevron" aria-hidden="true"></span>
+    </summary>
+    <form class="stack expanded-panel" data-import-form>
+      <dl class="meta" data-anilist-match hidden>
+        <dt>搜尋結果</dt>
+        <dd data-anilist-selected></dd>
+        <dt>其他可能結果</dt>
+        <dd data-anilist-alternatives></dd>
+      </dl>
+      <p class="meta" data-import-hint>選擇要加入待看清單的條目。</p>
+      <div class="stack" data-import-seasons></div>
+      <div class="actions dialog-actions">
+        <button type="button" data-action="close-preview">收合</button>
+        <button class="primary" data-import-button>加入清單</button>
       </div>
     </form>
-  </dialog>
-
-  <dialog id="finish_all_episodes">
-    <div>
-      <div class="show_anime action"></div>
-      <div class="action">第<span class="show_season"></span>季:全部看完</div>
+  </details>
+</template>
+<template id="import-row">
+  <label class="item expanded-card">
+    <input type="checkbox" name="season">
+    <span data-cover></span>
+    <span class="copy">
+      <strong></strong>
+      <span hidden><br><span class="meta" data-import-title-ja lang="ja"></span></span>
+      <span hidden><br><span class="meta" data-import-title-en lang="en"></span></span>
+      <br><span class="meta" data-import-meta></span>
+    </span>
+    <span class="chip" hidden></span>
+  </label>
+</template>
+<template id="series-card">
+  <details class="panel group" data-show-id>
+    <summary class="item series-summary">
+      <img class="series-banner" alt="" loading="lazy" hidden>
+      <span data-cover></span>
+      <span class="copy series-copy">
+        <strong></strong>
+        <span class="meta"><span lang="ja"></span></span>
+        <span class="meta"><span lang="en"></span></span>
+        <span class="series-stats"></span>
+      </span>
+      <span class="group-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="stack expanded-panel">
+      <div class="actions group-actions">
+        <button type="button" data-action="find-seasons">到探索找續作</button>
+        <button type="button" data-action="edit-show">編輯</button>
+        <button type="button" class="text-danger" data-action="delete-show">刪除作品</button>
+      </div>
     </div>
-    <form method="dialog">
-      <p class="form-row">
-        <label for="all_watch_date">觀看日期:</label>
-        <input id="all_watch_date" type="date" placeholder="YYYY-MM-DD(預設今天)" min="1900-01-01" max="2999-12-31">
-      </p>
-      <div class="action">
-        <button value="true">送出</button>
-        <button value="false">關閉</button>
+  </details>
+</template>
+<template id="season-row">
+  <div class="season expanded-card" data-season-id>
+    <div class="item season-overview">
+      <span data-cover></span>
+      <div class="copy"><h3></h3><p class="meta"></p></div>
+      <label class="season-status"><select data-season-status></select></label>
+      <label class="season-status"><select data-season-rating></select></label>
+    </div>
+    <div class="season-progress">
+      <progress data-season-progress hidden></progress>
+      <div class="meta season-dates">
+        <span>開始觀看 <time data-watch-start></time></span>
+        <span>結束觀看 <time data-watch-end></time></span>
       </div>
-    </form>
-  </dialog>
-
-  <dialog id="confirm">
-    <form method="dialog">
-      <div>確定送出?</div>
-      <div class="action">
-        <button value = "true">確認</button>
-        <button value = "false">再想想</button>
+    </div>
+    <div class="actions season-actions">
+      <button type="button" class="primary" data-action="increment">+1 集</button>
+      <button type="button" data-action="finish">整季看完</button>
+      <button type="button" data-action="edit-season">編輯本季</button>
+      <button type="button" class="text-danger" data-action="delete-season">刪除本季</button>
+    </div>
+    <details class="season-logs" data-season-logs>
+      <summary>觀看紀錄 <span class="meta" data-log-count></span></summary>
+      <div class="stack season-log-content">
+        <div class="actions"><button type="button" data-action="add-log">補登集數</button></div>
+        <div class="table-wrap" data-log-table hidden>
+          <table>
+            <thead><tr><th scope="col">集數</th><th scope="col">標題</th><th scope="col">觀看日期</th><th scope="col">操作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="empty" data-log-empty>這一季還沒有觀看紀錄。</p>
       </div>
-    </form>
-  </dialog>
-<!---------------------script--------------------------->
-  <script type="module" src="./main.js"></script>
-
+    </details>
+    <section hidden aria-label="評分分析"><h4>模型預測評分</h4></section>
+  </div>
+</template>
+<template id="log-row">
+  <tr>
+    <td></td><td></td><td></td>
+    <td>
+      <button type="button" data-action="edit-log">編輯</button>
+      <button type="button" class="text-danger" data-action="delete-log">刪除</button>
+    </td>
+  </tr>
+</template>
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+  <h2 id="confirm-title"></h2>
+  <p class="intro spaced" id="confirm-copy"></p>
+  <form method="dialog" class="actions dialog-actions">
+    <button value="cancel" autofocus>取消</button>
+    <button value="confirm" id="confirm-action" class="danger">刪除</button>
+  </form>
+</dialog>
+<dialog id="edit" aria-labelledby="edit-title">
+  <h2 id="edit-title"></h2>
+  <form id="edit-form" class="stack spaced">
+    <div class="stack" id="edit-fields"></div>
+    <p class="text-danger" role="alert" hidden></p>
+    <div class="actions dialog-actions">
+      <button type="button" data-close-editor>取消</button>
+      <button class="primary">儲存</button>
+    </div>
+  </form>
+</dialog>
+<button id="back-to-top" type="button" data-action="back-to-top" hidden>↑ 大跳</button>
+<p id="toast" class="toast" role="status" hidden></p>
+<img id="search-cover-preview" alt="" hidden>
+<script type="module" src="./js/main.js"></script>
 </body>
 </html>
