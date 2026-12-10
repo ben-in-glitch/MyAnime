@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MyAnime｜動畫收藏與觀看進度</title>
+<title>MyAnime|Dashboard</title>
 <link rel="stylesheet" href="./main.css">
 </head>
 <body>
 <header>
   <div class="shell">
-    <div class="brand"><span class="mark" aria-hidden="true">✿</span>MyAnime v2.0</div>
+    <button class="brand" type="button" data-page="library" aria-label="MyAnime，回到我的清單"><span class="mark" aria-hidden="true">✿</span>MyAnime v2.0</button>
     <nav aria-label="主要導覽">
       <button type="button" data-page="library" aria-current="page">我的清單</button>
       <button type="button" data-page="explore">探索動畫</button>
@@ -27,20 +27,33 @@
       <h1 tabindex="-1">探索動畫</h1>
       <section class="panel">
         <div class="actions">
-          <button type="button" data-action="search-mode" data-id="全部" aria-pressed="true">全部</button>
-          <button type="button" data-action="search-mode" data-id="當季新番" aria-pressed="false">當季新番</button>
+          <button type="button" data-action="search-mode" data-id="search_anime" aria-pressed="true">搜尋動畫</button>
+          <button type="button" data-action="search-mode" data-id="search_season" aria-pressed="false">季度動畫</button>
         </div>
         <form id="search-form" class="filters spaced">
-          <label class="grow">作品名稱<input name="title" placeholder="輸入中文、日文或英文片名"></label>
-          <label>播出年份<input name="year" type="number" min="0" placeholder="全部年份"></label>
-          <label>播出季度<select name="quarter"></select></label>
+          <label class="grow">作品名稱<input name="title" required placeholder="輸入中文、日文或英文片名"></label>
           <button class="primary">搜尋動畫</button>
         </form>
+        <form id="season-form" class="filters spaced" hidden>
+          <label>播出年份<input name="year" type="number" min="1" max="9998" required></label>
+          <label>播出季度<select name="quarter"></select></label>
+          <button class="primary">查詢</button>
+          <button type="button" data-action="current-season">回到當季</button>
+        </form>
       </section>
-      <section class="section stack">
+      <p id="search-hint" class="section panel empty">輸入片名搜尋動畫。</p>
+      <section class="section stack" id="search-results-section" hidden>
         <div class="between"><h2>搜尋結果</h2><span class="meta" id="search-count"></span></div>
+        <p id="seasonal-loading" class="loading" role="status" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="search-loading-text">正在載入季度動畫…</span>
+        </p>
         <div id="search-results" class="stack"></div>
         <p id="search-empty" class="panel empty" hidden>找不到符合條件的動畫。</p>
+        <div id="season-pagination" hidden>
+          <button type="button" data-action="load-more-season">載入更多</button>
+          <span id="season-pagination-status" class="meta" role="status"></span>
+        </div>
       </section>
     </section>
 
@@ -75,12 +88,25 @@
   <details class="panel group search-card" data-result-id>
     <summary class="item">
       <span data-cover></span>
-      <span class="copy"><strong></strong><br><span class="meta"></span></span>
+      <span class="copy">
+        <span class="search-card-titles" data-search-titles>
+          <strong data-title-zh></strong><br>
+          <span class="meta" data-title-ja lang="ja" hidden></span><br>
+          <span class="meta" data-title-en lang="en" hidden></span><br>
+        </span>
+        <span class="meta" data-anime-meta></span>
+      </span>
       <span class="chip" data-saved-badge hidden>已收藏</span>
       <span class="group-chevron" aria-hidden="true"></span>
     </summary>
     <form class="stack expanded-panel" data-import-form>
-      <p class="meta">選擇要加入待看清單的條目。</p>
+      <dl class="meta" data-anilist-match hidden>
+        <dt>搜尋結果</dt>
+        <dd data-anilist-selected></dd>
+        <dt>其他可能結果</dt>
+        <dd data-anilist-alternatives></dd>
+      </dl>
+      <p class="meta" data-import-hint>選擇要加入待看清單的條目。</p>
       <div class="stack" data-import-seasons></div>
       <div class="actions dialog-actions">
         <button type="button" data-action="close-preview">收合</button>
@@ -93,7 +119,12 @@
   <label class="item expanded-card">
     <input type="checkbox" name="season">
     <span data-cover></span>
-    <span class="copy"><strong></strong><br><span class="meta"></span></span>
+    <span class="copy">
+      <strong></strong>
+      <span hidden><br><span class="meta" data-import-title-ja lang="ja"></span></span>
+      <span hidden><br><span class="meta" data-import-title-en lang="en"></span></span>
+      <br><span class="meta" data-import-meta></span>
+    </span>
     <span class="chip" hidden></span>
   </label>
 </template>
@@ -184,7 +215,9 @@
     </div>
   </form>
 </dialog>
+<button id="back-to-top" type="button" data-action="back-to-top" hidden>↑ 大跳</button>
 <p id="toast" class="toast" role="status" hidden></p>
-<script src="./main.js" defer></script>
+<img id="search-cover-preview" alt="" hidden>
+<script type="module" src="./js/main.js"></script>
 </body>
 </html>

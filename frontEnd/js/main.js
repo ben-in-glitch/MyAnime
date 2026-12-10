@@ -1,0 +1,106 @@
+import { filter, handleLibraryAction, handleLibraryChange, libraryView, updateLibrarySummary } from "./library.js";
+import {
+  explore, findSeasons, getSeasonalAnime, loadMoreSeasonalAnime, search,
+  searchExternalAnime, setCurrentSeasonFields,
+} from "./search.js";
+import { importSelectedSeasons, updateImportButton } from "./series-preview.js";
+import { byId, main } from "./ui.js";
+
+let page = "library";
+const isExplorePage = () => page === "explore";
+const backToTop = byId("back-to-top");
+
+function scrollToTop(behavior = "auto") {
+  window.scrollTo({ top: 0, left: 0, behavior });
+  main.querySelector(`[data-view="${page}"] h1`)?.focus({ preventScroll: true });
+}
+
+function navigate(next) {
+  page = next;
+  render();
+  scrollToTop();
+}
+
+function render() {
+  updateLibrarySummary();
+  document.querySelectorAll("nav button").forEach(button => {
+    const current = page === "explore" ? "explore" : "library";
+    if (button.dataset.page === current) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  main.querySelectorAll("[data-view]").forEach(view => {
+    view.hidden = view.dataset.view !== page;
+  });
+  const renderView = { explore, library: libraryView }[page];
+  renderView();
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.page) navigate(button.dataset.page);
+  const { action: kind, id } = button.dataset;
+  if (!kind) return;
+
+  switch (kind) {
+    case "search-mode":
+      search.mode = id;
+      render();
+      break;
+    case "current-season":
+      setCurrentSeasonFields();
+      break;
+    case "load-more-season":
+      loadMoreSeasonalAnime(render, isExplorePage);
+      break;
+    case "back-to-top":
+      scrollToTop(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+      break;
+    case "close-preview": {
+      const card = button.closest("details");
+      card.open = false;
+      card.querySelector("summary").focus();
+      break;
+    }
+    default:
+      handleLibraryAction(button, render, show => findSeasons(show, navigate));
+  }
+});
+
+main.addEventListener("submit", event => {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  if (event.target.id === "search-form") {
+    const title = String(data.get("title") ?? "").trim();
+    if (!title) return;
+    Object.assign(search, { title, mode: "search_anime", seriesId: "" });
+    searchExternalAnime(title, render, isExplorePage);
+  } else if (event.target.id === "season-form") {
+    getSeasonalAnime(data.get("year"), data.get("quarter"), render, isExplorePage);
+  } else if (event.target.id === "filter-form") {
+    Object.assign(filter, Object.fromEntries(data));
+    render();
+  } else if (event.target.matches("[data-import-form]")) {
+    importSelectedSeasons(event.target, data);
+  }
+});
+
+main.addEventListener("change", event => {
+  const control = event.target;
+  if (control.matches("[data-season-status], [data-season-rating]")) {
+    handleLibraryChange(control, render);
+    return;
+  }
+  if (control.form?.matches("[data-import-form]")) {
+    updateImportButton(control.form);
+  }
+});
+
+function updateBackToTop() {
+  backToTop.hidden = window.scrollY <= 240;
+}
+
+window.addEventListener("scroll", updateBackToTop, { passive: true });
+updateBackToTop();
+setCurrentSeasonFields();
+render();

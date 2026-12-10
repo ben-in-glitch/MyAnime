@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .db import AnimeDB
 from fastapi import FastAPI, Query, Body, HTTPException
+from pydantic import BaseModel
 from requests import RequestException
 from datetime import date
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +14,7 @@ from .validation import clean_text, parse_int, validate_input
 
 import project.anilist_request
 from .services import SearchAnimeService, StoreAnimeService
+from .wikidata_request import get_chinese_titles
 
 #2026-01-08
 
@@ -260,21 +263,61 @@ def count(anime_id:int, season_status_id:int = None):
             "total_episodes": total,
             "watched_episodes": res}
 
-@app.get("/lookup/season_anime")
-def lookup_seasonal_anime(year:int, season:str):
-    return project.anilist_request.seasonal_anime(year,season)
+@app.get("/lookup/seasonal_anime")
+def lookup_seasonal_anime(year: int, season: str, page: Annotated[int | None, Query(ge=1)] = None):
+    try:
+        return project.anilist_request.seasonal_anime(year, season, page)
+    except (RequestException, ValueError, KeyError) as error:
+        raise HTTPException(status_code=502, detail="Unable to load AniList season") from error
+
+
+class AnimeTitleLookup(BaseModel):
+    id: int
+    native: str | None = None
+
+
+@app.post("/lookup/anime_chinese_titles")
+def lookup_anime_chinese_titles(
+    entries: Annotated[list[AnimeTitleLookup], Body(min_length=1, max_length=50)],
+    source: Literal["wikidata", "bangumi"] | None = None,
+):
+    if source == "bangumi":
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            titles = executor.map(
+                project.anilist_request.get_bangumi_chinese_title,
+                (entry.native for entry in entries),
+            )
+            return {entry.id: title for entry, title in zip(entries, titles) if title}
+
+    try:
+        if source == "wikidata":
+            return get_chinese_titles(list(dict.fromkeys(entry.id for entry in entries)))
+        animes = [{"id": entry.id, "title": {"native": entry.native}} for entry in entries]
+        translated = project.anilist_request.get_anime_chinese(animes)
+    except RequestException as error:
+        raise HTTPException(status_code=502, detail="Unable to load Chinese titles") from error
+    return {
+        anime["id"]: anime["title"]["chinese"]
+        for anime in translated if anime["title"].get("chinese")
+    }
 
 @app.get("/lookup/anime_external_cn")
-def lookup_anime_external_chinese(title:str):
-    return SearchAnimeService().search_title_chinese(title)
+def lookup_anime_external_chinese(
+    title: str,
+    year: Annotated[int | None, Query(ge=1, le=9998)] = None,
+    season: Literal["WINTER", "SPRING", "SUMMER", "FALL"] | None = None,
+):
+    if season and year is None:
+        raise HTTPException(status_code=422, detail="A season filter requires a year")
+    return SearchAnimeService().search_title_chinese(title, year=year, season=season)
 
 @app.get("/lookup/anime_external_jp")
-def lookup_anime_external_japanese(title:str):
-    return SearchAnimeService().search_title_japanese(title)
+def lookup_anime_external_japanese(anime, year_date):
+    return SearchAnimeService().search_title_japanese(anime,year_date)
 
 @app.get("/lookup/pick_anime")
 def lookup_pick_anime(anilist_id:int):
-    return SearchAnimeService().search_quel(anilist_id)
+    return SearchAnimeService().search_quel(anilist_id, include_chinese=False)
 
 @app.get("/lookup/anime_artwork")
 def lookup_anime_artwork(

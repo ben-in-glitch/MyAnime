@@ -1,4 +1,6 @@
 from collections import deque
+from datetime import date
+import re
 
 if __package__:
     from . import anilist_request as ar
@@ -13,22 +15,61 @@ class SearchAnimeService:
     def __init__(self):
         self.keyword = None
         self.keyword_jp = None
+        self.keyword_en = None
         self.collection = deque()
-    def search_title_chinese(self, keyword):
+    def search_title_chinese(self, keyword, *, year=None, season=None):
         self.keyword = keyword
         res = []
-        bangumi_result = br.bangumi_search_anime(self.keyword)
+        bangumi_result = br.bangumi_search_anime(
+            self.keyword, year=year, season=season, include_related=True
+        )
         for anime in bangumi_result:
-            res.append([anime["id"],anime["name_cn"],anime["name"]])
+            res.append(
+                {"id":anime["id"],
+                 "name_cn":anime.get("name_cn"),
+                 "name":anime["name"],
+                 "image":anime.get("images"),
+                 "date":anime.get("date"),
+                 "eps":anime.get("eps")})
         
         return res
 
-    def search_title_japanese(self, keyword):
-        self.keyword_jp = keyword
-        anilist_result = ar.search_anime(self.keyword_jp)
-        return anilist_result
+    def search_title_japanese(self, title, year_date):
+        self.keyword_jp = title
+        candidates = ar.search_anime(self.keyword_jp)
+        if not candidates:
+            # Some Bangumi titles append a katakana reading to a Latin title.
+            annotated = re.fullmatch(
+                r"([A-Za-z0-9][\x20-\x7e]*?)\s+[-－–—]\s*[ァ-ヺー・\s]+[-－–—]",
+                title.strip(),
+            )
+            if annotated:
+                candidates = ar.search_anime(annotated[1].strip())
 
-    def search_quel(self, anilist_id):
+        try:
+            air_date = date.fromisoformat(year_date or "")
+        except ValueError:
+            return None, candidates
+
+        matches = [
+            anime for anime in candidates
+            if anime.get("seasonYear") == air_date.year
+        ]
+
+        if len(matches) > 1:
+            seasons = ("WINTER", "SPRING", "SUMMER", "FALL")
+            season = seasons[(air_date.month - 1) // 3]
+            matches = [anime for anime in matches if anime.get("season") == season]
+
+        match = matches[0] if matches else None
+        others = [anime for anime in candidates if anime is not match]
+        return match, others
+
+
+
+    
+
+    def search_quel(self, anilist_id, *, include_chinese=True):
         seen = set()
         collection = deque()
 
@@ -37,7 +78,7 @@ class SearchAnimeService:
                 return
             seen.add(media_id)
 
-            anime = ar.search_anime_by_id(media_id)
+            anime = ar.search_anime_by_id(media_id, include_chinese=include_chinese)
             if anime is None:
                 return False
             else:
@@ -50,8 +91,9 @@ class SearchAnimeService:
 
             collection.append({
                 "id": anime["id"],
-                "title": anime["title"]["chinese"],
+                "title": anime["title"].get("chinese",None),
                 "title_jp": anime["title"]["native"],
+                "title_en": anime["title"]["english"],
                 "seasonYear": anime["seasonYear"],
                 "season": anime["season"],
                 "episodes": anime["episodes"],
@@ -71,7 +113,7 @@ class SearchAnimeService:
         self.collection.clear()
         self.collection.extend(collection)
 
-        return self.organise_anime()
+        return self.collection
 
     def organise_anime(self):
         if not self.collection:
@@ -127,6 +169,6 @@ class StoreAnimeService:
 
 if __name__ == "__main__":
     service = SearchAnimeService()
-    res = service.search_quel(356774)
-    print(res)
+    res,others = service.search_title_japanese("無職","2021-10-03")
+    print(res,others)
     
