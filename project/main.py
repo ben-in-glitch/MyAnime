@@ -279,7 +279,18 @@ def lookup_anime_external_chinese(
 
 @app.get("/lookup/anime_external_jp")
 def lookup_anime_external_japanese(anime, year_date):
-    return SearchAnimeService().search_title_japanese(anime,year_date)
+    try:
+        return SearchAnimeService().search_title_japanese(anime, year_date)
+    except RequestException as error:
+        if error.response is not None and error.response.status_code == 429:
+            raise HTTPException(
+                status_code=429,
+                detail="AniList 查詢頻率過高，請稍後收合並重新展開。",
+            ) from error
+        raise HTTPException(
+            status_code=502,
+            detail="AniList 暫時無法查詢，請稍後重試。",
+        ) from error
 
 @app.get("/lookup/pick_anime")
 def lookup_pick_anime(anilist_id:int):

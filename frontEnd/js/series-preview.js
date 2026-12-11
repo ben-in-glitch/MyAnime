@@ -234,8 +234,8 @@ async function openSeriesPreview(card, rows, bangumiResults, seasonalResults) {
     rows.textContent = "正在載入系列資訊…";
     await loadSeriesPreview(card, seasonalResults);
     card.dataset.seriesState = "loaded";
-  } catch {
-    rows.textContent = "載入失敗，請收合後重新展開。";
+  } catch (error) {
+    rows.textContent = error instanceof Error ? error.message : "載入失敗，請收合後重新展開。";
   } finally {
     if (card.dataset.seriesState === "loading") delete card.dataset.seriesState;
   }
