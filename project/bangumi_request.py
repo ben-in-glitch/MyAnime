@@ -29,7 +29,7 @@ def _search_names(anime):
 
 def bangumi_search_anime(
     keyword: str,
-    limit: int = 30,
+    limit: int = 15,
     *,
     year: int | None = None,
     season: str | None = None,
