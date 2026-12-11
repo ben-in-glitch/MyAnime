@@ -26,6 +26,21 @@ export const meta = season => [season.year && `${season.year} ${season.quarter |
 export const progressText = season => season.total == null ? `已看 ${season.logs.length} 集` : `${season.logs.length} / ${season.total} 集`;
 export const matchesTitle = (show, query) => [show.title, show.japanese, show.english].some(name => (name || "").toLowerCase().includes(query.trim().toLowerCase()));
 
+export function preserveTitleSelection(container, summarySelector) {
+  let selectionSummary;
+  container.addEventListener("pointerdown", event => {
+    selectionSummary = event.target.closest("[data-selectable-titles]")?.closest(summarySelector);
+  });
+  container.addEventListener("click", event => {
+    const summary = event.target.closest(summarySelector);
+    if (summary && (event.target.closest("[data-selectable-titles]") ||
+        (event.detail > 0 && summary === selectionSummary))) {
+      event.preventDefault();
+    }
+    selectionSummary = undefined;
+  });
+}
+
 export function notify(message) {
   toast.textContent = message;
   toast.hidden = false;
@@ -40,7 +55,47 @@ export function save(message, refresh) {
 
 export function setCover(root, season, title) {
   root.innerHTML = cover(season, title);
+  const thumbnail = root.querySelector("img");
+  if (thumbnail) thumbnail.dataset.previewSrc = season.previewCover || thumbnail.src;
 }
+
+const coverPreview = byId("search-cover-preview");
+let hoveredCover;
+
+export function hideCoverPreview() {
+  coverPreview.hidden = true;
+  hoveredCover = undefined;
+}
+
+main.addEventListener("pointerover", event => {
+  const thumbnail = event.target.closest("img[data-preview-src]");
+  if (!thumbnail || event.pointerType === "touch") return;
+
+  hoveredCover = thumbnail;
+  coverPreview.src = thumbnail.dataset.previewSrc;
+  coverPreview.hidden = false;
+
+  const gap = 12;
+  const { top, left, right } = thumbnail.getBoundingClientRect();
+  const { width, height } = coverPreview.getBoundingClientRect();
+  const maxLeft = document.documentElement.clientWidth - width - gap;
+  const maxTop = window.innerHeight - height - gap;
+  const preferredLeft = right + gap <= maxLeft ? right + gap : left - width - gap;
+  coverPreview.style.left = `${Math.max(gap, Math.min(preferredLeft, maxLeft))}px`;
+  coverPreview.style.top = `${Math.max(gap, Math.min(top, maxTop))}px`;
+});
+
+main.addEventListener("pointerout", event => {
+  if (event.target === hoveredCover) hideCoverPreview();
+});
+
+coverPreview.addEventListener("error", () => {
+  if (hoveredCover && coverPreview.src !== hoveredCover.src) coverPreview.src = hoveredCover.src;
+  else hideCoverPreview();
+});
+
+window.addEventListener("scroll", hideCoverPreview, { passive: true });
+window.addEventListener("resize", hideCoverPreview);
 
 export function setButtonIds(root, id) {
   root.querySelectorAll("button[data-action]").forEach(button => { button.dataset.id = id; });
@@ -50,6 +105,7 @@ main.addEventListener("error", event => {
   if (event.target instanceof HTMLImageElement && event.target.classList.contains("series-banner")) {
     event.target.hidden = true;
   } else if (event.target instanceof HTMLImageElement && event.target.dataset.coverTitle) {
+    if (event.target === hoveredCover) hideCoverPreview();
     event.target.outerHTML = placeholder(event.target.dataset.coverTitle);
   }
 }, true);

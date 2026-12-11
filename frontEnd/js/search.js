@@ -1,10 +1,10 @@
-import { catalog, inLibrary } from "./library.js";
+import { catalog, inLibrary, loadSavedAniListIds } from "./library.js";
 import { fetchChineseTitleStages } from "./title-api.js";
 import {
-  handleSeriesToggle, hideSearchCoverPreview, populateImport, refreshImport, seriesPreviews, setSearchArtwork,
-  setSearchCover,
+  handleSeriesToggle, matchBangumiAnime, matchedAniListIds, populateImport, refreshImport,
+  seriesPreviews, setSearchArtwork, setSearchCover,
 } from "./series-preview.js";
-import { anilistQuarters, byId, cloneTemplate, main, matchesTitle, meta, options } from "./ui.js";
+import { anilistQuarters, byId, cloneTemplate, main, matchesTitle, meta, options, preserveTitleSelection } from "./ui.js";
 
 let seasonalResults = [];
 let seasonalRequest;
@@ -16,6 +16,7 @@ let seasonPaginationMessage = "";
 let bangumiResults = null;
 let bangumiRequest;
 let bangumiError = "";
+let librarySeriesResult;
 const defaultQuarter = () => ["冬", "春", "夏", "秋"][Math.floor(new Date().getMonth() / 3)];
 export const search = { title: "", mode: "search_anime", seriesId: "" };
 
@@ -26,9 +27,10 @@ function createSearchCard(anime, isSeasonal) {
     card.dataset.resultId = String(anime.id);
   } else {
     card.dataset.bangumiId = String(anime.id);
-    card.dataset.titleJp = anime.title.native || "";
+    const matchedId = matchedAniListIds.get(card.dataset.bangumiId);
+    if (matchedId) card.dataset.resultId = matchedId;
   }
-  card.querySelector("[data-import-button]").disabled = true;
+  refreshImport(card);
   const { chinese, native, romaji, english } = anime.title;
 
   const animeTitle = chinese || native || romaji || english || "未命名";
@@ -52,8 +54,35 @@ function createSearchCard(anime, isSeasonal) {
   return card;
 }
 
+async function refreshSavedResults(results, isSeasonal) {
+  let savedCount;
+  try {
+    savedCount = await loadSavedAniListIds();
+  } catch {
+    return;
+  }
+  const cards = byId("search-results").querySelectorAll(".search-card");
+  cards.forEach(refreshImport);
+  if (isSeasonal || !savedCount) return;
+
+  for (const card of cards) {
+    if (!card.isConnected) continue;
+    const anime = results.find(item => String(item.id) === card.dataset.bangumiId);
+    if (!anime || card.dataset.resultId) continue;
+    try {
+      await matchBangumiAnime(anime);
+      const id = matchedAniListIds.get(card.dataset.bangumiId);
+      if (card.isConnected && id) {
+        card.dataset.resultId = id;
+        refreshImport(card);
+      }
+    } catch {
+      // Opening the card can retry a failed match.
+    }
+  }
+}
+
 export function explore() {
-  hideSearchCoverPreview();
   const isSeasonal = search.mode === "search_season";
   const title = isSeasonal ? "" : search.title.trim();
   const showResults = Boolean(isSeasonal ? selectedSeason : title || search.seriesId);
@@ -82,11 +111,20 @@ export function explore() {
     ? show.id === search.seriesId
     : matchesTitle(show, title)) : [];
 
+  if (!isSeasonal && librarySeriesResult && search.seriesId === String(librarySeriesResult.id)) {
+    const card = createSearchCard(librarySeriesResult, true);
+    byId("search-results").replaceChildren(card);
+    byId("search-count").textContent = "1 個項目";
+    byId("search-empty").hidden = true;
+    return;
+  }
+
   if (isSeasonal || bangumiResults !== null) {
     const cards = (isSeasonal ? seasonalResults : bangumiResults)
       .map(anime => createSearchCard(anime, isSeasonal));
 
     byId("search-results").replaceChildren(...cards);
+    refreshSavedResults(isSeasonal ? seasonalResults : bangumiResults, isSeasonal);
     if (isSeasonal && selectedSeason) updateSeasonCount();
     else byId("search-count").textContent = `${cards.length} 個項目`;
     byId("search-empty").hidden = cards.length > 0;
@@ -109,17 +147,28 @@ export function explore() {
   byId("search-empty").hidden = results.length > 0;
 }
 
-export function findSeasons(show, navigate) {
+export function findSeasons(show, navigate, render, isExplorePage) {
   bangumiRequest?.abort();
   bangumiRequest = undefined;
   bangumiResults = null;
   bangumiError = "";
   const source = catalog.find(entry => entry.id === show.id);
+  const season = show.seasons.find(entry => /^\d+$/.test(entry.id));
+  librarySeriesResult = season ? {
+    id: Number(season.id),
+    title: { chinese: season.title, native: season.japanese, english: season.english },
+    cover: season.cover, seasonYear: season.year, season: anilistQuarters[season.quarter], episodes: season.total,
+  } : undefined;
   Object.assign(search, {
-    title: source?.title ?? show.title, mode: "search_anime", seriesId: source?.id ?? "",
+    title: source?.title ?? show.title, mode: "search_anime",
+    seriesId: librarySeriesResult ? String(librarySeriesResult.id) : source?.id ?? "",
   });
   byId("search-form").elements.title.value = search.title;
   navigate("explore");
+  if (!librarySeriesResult && !source) {
+    searchExternalAnime(search.title, render, isExplorePage);
+    return;
+  }
   const results = [...byId("search-results").children];
   const card = results.find(result => !inLibrary(result.dataset.resultId)) ?? results[0];
   if (card) {
@@ -207,6 +256,7 @@ async function loadSeasonPage(page, render, isExplorePage) {
         } else {
           const cards = added.map(anime => createSearchCard(anime, true));
           byId("search-results").append(...cards);
+          refreshSavedResults(added, true);
           byId("search-empty").hidden = seasonalResults.length > 0;
           updateSeasonCount();
           updateSeasonPagination(true);
@@ -296,20 +346,7 @@ export async function searchExternalAnime(title, render, isExplorePage) {
 }
 
 const searchResults = byId("search-results");
-let selectionSummary;
-
-searchResults.addEventListener("pointerdown", event => {
-  selectionSummary = event.target.closest("[data-search-titles]")?.closest("summary");
-});
-
-searchResults.addEventListener("click", event => {
-  const summary = event.target.closest(".search-card > summary");
-  if (summary && (event.target.closest("[data-search-titles]") ||
-      (event.detail > 0 && summary === selectionSummary))) {
-    event.preventDefault();
-  }
-  selectionSummary = undefined;
-});
+preserveTitleSelection(searchResults, ".search-card > summary");
 
 searchResults.addEventListener("toggle", event => {
   handleSeriesToggle(event, bangumiResults, seasonalResults);
