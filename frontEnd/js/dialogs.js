@@ -32,17 +32,27 @@ export function openEditor(title, fields, callback) {
   editDialog.showModal();
 }
 
-editForm.addEventListener("submit", event => {
+let savingEdit = false;
+editForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const result = pendingEdit(Object.fromEntries(new FormData(editForm)));
-  if (result) {
-    const error = editForm.querySelector('[role="alert"]');
-    error.textContent = result;
+  if (savingEdit || !pendingEdit) return;
+  const submit = editForm.querySelector('[type="submit"], .primary');
+  const cancel = editForm.querySelector("[data-close-editor]");
+  const error = editForm.querySelector('[role="alert"]');
+  savingEdit = submit.disabled = cancel.disabled = true;
+  error.hidden = true;
+  try {
+    const result = await pendingEdit(Object.fromEntries(new FormData(editForm)));
+    if (result) throw new Error(result);
+    editDialog.close();
+  } catch (failure) {
+    error.textContent = failure.message;
     error.hidden = false;
-    return;
+  } finally {
+    savingEdit = submit.disabled = cancel.disabled = false;
   }
-  editDialog.close();
 });
+editDialog.addEventListener("cancel", event => { if (savingEdit) event.preventDefault(); });
 editForm.addEventListener("click", event => {
   if (event.target.matches("[data-close-editor]")) editDialog.close();
 });

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyAnime|Dashboard</title>
-<link rel="stylesheet" href="./main.css">
+<link rel="stylesheet" href="./main.css?v=library-cards-14">
 </head>
 <body>
 <header>
   <div class="shell">
-    <button class="brand" type="button" data-page="library" aria-label="MyAnime，回到我的清單"><span class="mark" aria-hidden="true">✿</span>MyAnime v2.0</button>
+    <button class="brand" type="button" data-page="library" aria-label="MyAnime，回到我的清單"><span class="mark" aria-hidden="true">✿</span>MyAnime<span><small>v2.0</small></span></button>
     <nav aria-label="主要導覽">
       <button type="button" data-page="library" aria-current="page">我的清單</button>
       <button type="button" data-page="explore">探索動畫</button>
@@ -65,9 +65,9 @@
         <div class="actions" id="status-filters" aria-label="觀看狀態篩選"></div>
         <form id="filter-form" class="filters spaced">
           <label class="grow">作品名稱<input name="title" placeholder="搜尋清單"></label>
-          <label>年份<input name="year" type="number" min="0" placeholder="全部"></label>
+          <label><span data-library-year-label>播出年份</span><input data-library-year name="year" type="number" min="0" placeholder="全部"></label>
           <label>季度<select name="quarter"></select></label>
-          <label>總集數<input name="total" type="number" min="0" placeholder="全部"></label>
+          <label>類型<select name="type"></select></label>
           <label>個人評分<select name="rating"></select></label>
           <button>篩選</button>
         </form>
@@ -85,30 +85,36 @@
   </main>
 </div>
 <template id="search-card">
-  <details class="panel group search-card" data-result-id>
-    <summary class="item">
+  <details class="group search-card" data-result-id>
+    <summary class="search-summary">
       <span data-cover></span>
-      <span class="copy">
-        <span class="search-card-titles" data-search-titles>
-          <strong data-title-zh></strong><br>
-          <span class="meta" data-title-ja lang="ja" hidden></span><br>
-          <span class="meta" data-title-en lang="en" hidden></span><br>
+      <span class="search-card-copy">
+        <span class="search-card-titles" data-search-titles data-selectable-titles>
+          <strong data-title-zh></strong>
+          <span class="meta" data-title-ja lang="ja" hidden></span>
+          <span class="meta" data-title-en lang="en" hidden></span>
         </span>
         <span class="meta" data-anime-meta></span>
       </span>
-      <span class="chip" data-saved-badge hidden>已收藏</span>
-      <span class="group-chevron" aria-hidden="true"></span>
+      <span class="search-card-status">
+        <span class="chip" data-saved-badge hidden>已收藏</span>
+        <span class="group-chevron" aria-hidden="true"></span>
+      </span>
     </summary>
-    <form class="stack expanded-panel" data-import-form>
-      <dl class="meta" data-anilist-match hidden>
-        <dt>搜尋結果</dt>
-        <dd data-anilist-selected></dd>
-        <dt>其他可能結果</dt>
-        <dd data-anilist-alternatives></dd>
-      </dl>
+    <form class="series-expanded search-import" data-import-form>
+      <h2>系列作品<span class="meta" data-import-count></span></h2>
+      <details class="search-match" data-anilist-match hidden>
+        <summary>比對結果</summary>
+        <dl class="meta">
+          <dt>搜尋結果</dt>
+          <dd data-anilist-selected></dd>
+          <dt>其他可能結果</dt>
+          <dd data-anilist-alternatives></dd>
+        </dl>
+      </details>
       <p class="meta" data-import-hint>選擇要加入待看清單的條目。</p>
-      <div class="stack" data-import-seasons></div>
-      <div class="actions dialog-actions">
+      <div class="series-seasons" data-import-seasons></div>
+      <div class="actions search-import-actions">
         <button type="button" data-action="close-preview">收合</button>
         <button class="primary" data-import-button>加入清單</button>
       </div>
@@ -116,76 +122,100 @@
   </details>
 </template>
 <template id="import-row">
-  <label class="item expanded-card">
-    <input type="checkbox" name="season">
+  <label class="search-season">
     <span data-cover></span>
-    <span class="copy">
+    <span class="search-card-copy">
       <strong></strong>
-      <span hidden><br><span class="meta" data-import-title-ja lang="ja"></span></span>
-      <span hidden><br><span class="meta" data-import-title-en lang="en"></span></span>
-      <br><span class="meta" data-import-meta></span>
+      <span class="meta" data-import-title-ja lang="ja" hidden></span>
+      <span class="meta" data-import-title-en lang="en" hidden></span>
+      <span class="meta" data-import-meta></span>
     </span>
-    <span class="chip" hidden></span>
+    <span class="search-card-status">
+      <span class="chip" hidden></span>
+      <input type="checkbox" name="season">
+    </span>
   </label>
 </template>
 <template id="series-card">
-  <details class="panel group" data-show-id>
-    <summary class="item series-summary">
-      <img class="series-banner" alt="" loading="lazy" hidden>
-      <span data-cover></span>
-      <span class="copy series-copy">
-        <strong></strong>
-        <span class="meta"><span lang="ja"></span></span>
-        <span class="meta"><span lang="en"></span></span>
-        <span class="series-stats"></span>
-      </span>
-      <span class="group-chevron" aria-hidden="true"></span>
-    </summary>
-    <div class="stack expanded-panel">
-      <div class="actions group-actions">
-        <button type="button" data-action="find-seasons">到探索找續作</button>
-        <button type="button" data-action="edit-show">編輯</button>
-        <button type="button" class="text-danger" data-action="delete-show">刪除作品</button>
-      </div>
-    </div>
-  </details>
-</template>
-<template id="season-row">
-  <div class="season expanded-card" data-season-id>
-    <div class="item season-overview">
-      <span data-cover></span>
-      <div class="copy"><h3></h3><p class="meta"></p></div>
-      <label class="season-status"><select data-season-status></select></label>
-      <label class="season-status"><select data-season-rating></select></label>
-    </div>
-    <div class="season-progress">
-      <progress data-season-progress hidden></progress>
-      <div class="meta season-dates">
-        <span>開始觀看 <time data-watch-start></time></span>
-        <span>結束觀看 <time data-watch-end></time></span>
-      </div>
-    </div>
-    <div class="actions season-actions">
-      <button type="button" class="primary" data-action="increment">+1 集</button>
-      <button type="button" data-action="finish">整季看完</button>
-      <button type="button" data-action="edit-season">編輯本季</button>
-      <button type="button" class="text-danger" data-action="delete-season">刪除本季</button>
-    </div>
-    <details class="season-logs" data-season-logs>
-      <summary>觀看紀錄 <span class="meta" data-log-count></span></summary>
-      <div class="stack season-log-content">
-        <div class="actions"><button type="button" data-action="add-log">補登集數</button></div>
-        <div class="table-wrap" data-log-table hidden>
-          <table>
-            <thead><tr><th scope="col">集數</th><th scope="col">標題</th><th scope="col">觀看日期</th><th scope="col">操作</th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <p class="empty" data-log-empty>這一季還沒有觀看紀錄。</p>
+  <div class="series-card-wrap">
+    <details class="group series-card" data-show-id>
+      <summary class="series-summary">
+        <img class="series-banner" alt="" loading="lazy" hidden>
+        <span data-cover></span>
+        <span class="series-copy">
+          <span class="series-titles" data-selectable-titles>
+            <strong class="series-title"></strong>
+            <span class="meta"><span lang="ja"></span></span>
+            <span class="meta"><span lang="en"></span></span>
+          </span>
+          <span class="series-stats"></span>
+        </span>
+        <span class="group-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="series-expanded">
+        <h2>系列作品<span class="meta" data-series-count></span></h2>
+        <div class="series-seasons" data-series-seasons></div>
       </div>
     </details>
-    <section hidden aria-label="評分分析"><h4>模型預測評分</h4></section>
+    <div class="group-actions">
+      <button type="button" data-action="find-seasons">探索續作</button>
+      <details class="card-options">
+        <summary aria-label="更多作品操作">⋯</summary>
+        <div class="card-options-panel">
+          <button type="button" data-action="edit-show">編輯作品</button>
+          <button type="button" class="text-danger" data-action="delete-show">刪除作品</button>
+        </div>
+      </details>
+    </div>
   </div>
+</template>
+<template id="season-row">
+  <article class="season" data-season-id>
+    <span class="season-cover" data-cover></span>
+    <div class="season-overview">
+      <div class="season-copy">
+        <h3></h3>
+        <p class="meta" data-season-title-ja lang="ja" hidden></p>
+        <p class="meta" data-season-title-en lang="en" hidden></p>
+      </div>
+      <div class="actions season-actions">
+        <button type="button" class="primary" data-action="increment">+1 集</button>
+        <button type="button" data-action="finish">一鍵看完</button>
+        <span aria-hidden="true">|</span><label class="season-status season-rating">評分<select data-season-rating></select></label>
+        <details class="card-options">
+          <summary aria-label="更多本季操作">⋯</summary>
+          <div class="card-options-panel">
+            <button type="button" data-action="edit-season">編輯本季</button>
+            <button type="button" class="text-danger" data-action="delete-season">刪除本季</button>
+          </div>
+        </details>
+      </div>
+    </div>
+    <div class="season-info">
+      <div class="season-metadata">
+        <p class="meta" data-season-meta></p>
+        <label class="season-status"><select data-season-status></select></label>
+        <span class="meta season-dates" data-watch-dates hidden><time data-watch-start title="開始觀看"></time> <span data-watch-separator> - </span> <time data-watch-end title="結束觀看"></time></span>
+      </div>
+      <button type="button" class="season-progress" data-action="toggle-season-details" aria-expanded="false">
+        <progress data-season-progress hidden></progress>
+        <span data-progress-label></span>
+        <span class="group-chevron" aria-hidden="true"></span>
+      </button>
+    </div>
+    <div class="stack season-detail-content" data-season-details hidden>
+      <p class="meta" data-log-status role="status" hidden></p>
+      <div class="actions" data-log-actions><button type="button" data-action="add-log">補登集數</button></div>
+      <div class="table-wrap" data-log-table hidden>
+        <table>
+          <thead><tr><th scope="col">集數</th><th scope="col">標題</th><th scope="col">觀看日期</th><th scope="col">操作</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="empty" data-log-empty>這一季還沒有觀看紀錄。</p>
+    </div>
+    <section hidden aria-label="評分分析"><h4>模型預測評分</h4></section>
+  </article>
 </template>
 <template id="log-row">
   <tr>

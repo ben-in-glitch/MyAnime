@@ -1,10 +1,10 @@
-import { filter, handleLibraryAction, handleLibraryChange, libraryView, updateLibrarySummary } from "./library.js";
+import { filter, handleLibraryAction, handleLibraryChange, libraryView, loadLibrary, updateLibraryFilterColors, updateLibrarySummary } from "./library.js";
 import {
   explore, findSeasons, getSeasonalAnime, loadMoreSeasonalAnime, search,
   searchExternalAnime, setCurrentSeasonFields,
 } from "./search.js";
 import { importSelectedSeasons, updateImportButton } from "./series-preview.js";
-import { byId, main } from "./ui.js";
+import { byId, hideCoverPreview, main, notify } from "./ui.js";
 
 let page = "library";
 const isExplorePage = () => page === "explore";
@@ -22,6 +22,7 @@ function navigate(next) {
 }
 
 function render() {
+  hideCoverPreview();
   updateLibrarySummary();
   document.querySelectorAll("nav button").forEach(button => {
     const current = page === "explore" ? "explore" : "library";
@@ -36,8 +37,16 @@ function render() {
 }
 
 document.addEventListener("click", event => {
+  const options = event.target.closest(".card-options");
+  main.querySelectorAll(".card-options[open]").forEach(menu => {
+    if (menu !== options) menu.open = false;
+  });
   const button = event.target.closest("button");
   if (!button) return;
+  if (options) {
+    options.open = false;
+    options.querySelector("summary").focus();
+  }
   if (button.dataset.page) navigate(button.dataset.page);
   const { action: kind, id } = button.dataset;
   if (!kind) return;
@@ -63,8 +72,17 @@ document.addEventListener("click", event => {
       break;
     }
     default:
-      handleLibraryAction(button, render, show => findSeasons(show, navigate));
+      handleLibraryAction(button, render, show => findSeasons(show, navigate, render, isExplorePage));
   }
+});
+
+main.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  const options = event.target.closest(".card-options[open]");
+  if (!options) return;
+  options.open = false;
+  options.querySelector("summary").focus();
+  event.preventDefault();
 });
 
 main.addEventListener("submit", event => {
@@ -87,6 +105,9 @@ main.addEventListener("submit", event => {
 
 main.addEventListener("change", event => {
   const control = event.target;
+  if (control.form?.id === "filter-form" && control.matches("select")) {
+    updateLibraryFilterColors(control.form);
+  }
   if (control.matches("[data-season-status], [data-season-rating]")) {
     handleLibraryChange(control, render);
     return;
@@ -104,3 +125,7 @@ window.addEventListener("scroll", updateBackToTop, { passive: true });
 updateBackToTop();
 setCurrentSeasonFields();
 render();
+loadLibrary().then(() => {
+  if (page === "library") render();
+  else updateLibrarySummary();
+}).catch(error => notify(error.message));

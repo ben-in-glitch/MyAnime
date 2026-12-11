@@ -4,17 +4,22 @@ from pathlib import Path
 
 from .db import AnimeDB
 from fastapi import FastAPI, Query, Body, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from requests import RequestException
 from datetime import date
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Annotated,Literal
 from fastapi.staticfiles import StaticFiles
-from .validation import clean_text, parse_int, validate_input
+from .validation import anime_fields, episode_fields, season_fields
 
 import project.anilist_request
 from .services import SearchAnimeService, StoreAnimeService
 from .wikidata_request import get_chinese_titles
+
+from .model import (
+    Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
+    EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,
+)
 
 #2026-01-08
 
@@ -34,6 +39,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 StatusType = Literal["plan","next","watching","finished","quit"]
 # --------------------------------------index/set-up-----------------------------------------------
@@ -56,30 +62,18 @@ def anime():
     return db.lookup_anime()
 
 @app.post("/anime")
-def anime(body: dict = Body(...)):
-    title = clean_text(body.get("title"))
-    title_jp = clean_text(body.get("title_jp")) or None
-
-    validate_input(title=title, title_jp=title_jp)
-
-    add, anime_id = db.anime_get_or_create(title,title_jp)
-    status = "anime created successfully" if add else f"{title} is already in your list"
-
-    return {"status": status,
-            "title": title,
-            "title_jp": title_jp,
-            "id":anime_id}
+def create_anime(body: dict = Body(...)):
+    fields = anime_fields(body, creating=True)
+    anime = Anime(**fields)
+    added, anime_id = db.anime_get_or_create(anime)
+    status = "anime created successfully" if added else f"{anime.title} is already in your list"
+    return {"status": status, **fields, "id": anime_id}
 
 
 @app.patch("/anime/{anime_id}")
-def anime(body: dict = Body(...)):
-    anime_id = parse_int(body.get("anime_id"), "anime_id")
-    title = clean_text(body.get("title"))
-    title_jp = clean_text(body.get("title_jp"))
-
-    validate_input(title=title, title_jp=title_jp)
-
-    if db.anime_update(anime_id,title,title_jp):
+def update_anime(anime_id: int, body: dict = Body(...)):
+    anime = AnimeUpdate(id=anime_id, **anime_fields(body, creating=False))
+    if db.anime_update(anime):
         return {"status": "anime updated successfully"}
 
     return {"status": "failed to update anime"}
@@ -94,56 +88,28 @@ def anime(anime_id:int):
             "id":anime_id}
 # --------------------------------------season_status----------------------------------------------------
 @app.get("/anime/{anime_id:int}")
-def season_status(anime_id:int):
-    return db.lookup_season_status(anime_id=anime_id)
+def list_seasons(anime_id: int):
+    return db.lookup_season_status(SeasonFilters(anime_id=anime_id))
+
 
 @app.post("/anime/{anime_id}/seasons")
-def season_status(body: dict = Body(...)):
-    anime_id = parse_int(body.get("anime_id"), "anime_id")
-    post_season = clean_text(body.get("season"))
-    status = clean_text(body.get("status")) or "plan"
-    season_title = clean_text(body.get("season_title"))
-    total_episodes = parse_int(body.get("total_episodes"), "total_episodes", default=12)
-    air_year = clean_text(body.get("air_year"))
-    if air_year:
-        air_year = parse_int(air_year, "air_year")
-    air_season = clean_text(body.get("air_season"))
-    rate = parse_int(body.get("rate"), "rate", default=-1)
+def create_season(anime_id: int, body: dict = Body(...)):
+    season = SeasonStatus(anime_id=anime_id, **season_fields(body, creating=True))
+    added, season_status_id = db.season_status_get_or_create(season)
+    if not added:
+        raise HTTPException(status_code=409, detail="AniList ID is already linked to another anime")
+    return {"res": added,
+            "season_status_id": season_status_id, 
+            "status": "new season created successfully"}
 
-    validate_input(get_season=post_season,status=status,season_title=season_title,total_episodes=total_episodes,air_year=air_year,air_season=air_season,rate=rate)
-
-    add, season_status_id = db.season_status_get_or_create(anime_id,post_season,status,season_title,total_episodes,air_year,air_season,rate)
-    status = "new season created successfully" if add else "failed to created new season"
-    return {"res":add,
-            "status": status}
 
 @app.patch("/seasons/{season_status_id}")
-def season_status(body: dict = Body(...)):
-    season_status_id = parse_int(body.get("season_status_id"), "season_status_id")
-    update_season = clean_text(body.get("season"))
-    status = clean_text(body.get("status")) or None
-    season_title = clean_text(body.get("season_title"))
-    total_episodes = parse_int(body.get("total_episodes"), "total_episodes", default=12)
-    air_year = clean_text(body.get("air_year"))
-    if air_year:
-        air_year = parse_int(air_year, "air_year")
-    air_season = clean_text(body.get("air_season"))
-    rate = parse_int(body.get("rate"), "rate", default=-1)
-
-    validate_input(get_season=update_season,status=status,season_title=season_title,total_episodes=total_episodes,air_year=air_year,air_season=air_season,rate=rate)
-
-    if db.season_status_update(
-            pk=season_status_id,
-            season=update_season,
-            status=status,
-            season_title=season_title,
-            total_episodes=total_episodes,
-            air_year=air_year,
-            air_season=air_season,
-            rate=rate
-):
+def update_season(season_status_id: int, body: dict = Body(...)):
+    season = SeasonStatusUpdate(id=season_status_id, **season_fields(body, creating=False))
+    if db.season_status_update(season):
         return {"status": "season status updated successfully"}
     return {"status": "failed to update season status"}
+
 
 @app.delete("/seasons/{season_status_id}")
 def season_status(season_status_id:int):
@@ -158,44 +124,33 @@ def season_status(season_status_id:int):
             "season": delete_season}
 # --------------------------------------episode_log----------------------------------------------------
 @app.get("/seasons/{season_status_id}/episodes")
-def episode_log(season_status_id:int):
-    return db.lookup_episode_log(season_status_id)
+def list_episodes(season_status_id: int):
+    return db.lookup_episode_log(EpisodeFilters(season_status_id=season_status_id))
 
-@app.post("/seasons/{seasons_status_id}/episodes")
-def episode_log(body: dict = Body(...)):
-    season_status_id = parse_int(body.get("season_status_id"), "season_status_id")
-    post_episode = parse_int(body.get("episode"), "episode")
-    title = clean_text(body.get("title")) or str(post_episode)
-    watch_date = clean_text(body.get("watch_date")) or date.today().isoformat()
 
-    validate_input(episodes=post_episode,episode_title=title,watch_date=watch_date)
-
-    add,episode_log_id = db.episode_log_get_or_create(season_status_id,post_episode,title,watch_date)
+@app.post("/seasons/{season_status_id}/episodes")
+def create_episode(season_status_id: int, body: dict = Body(...)):
+    log = EpisodeLog(season_status_id=season_status_id, **episode_fields(body, creating=True))
+    added, episode_log_id = db.episode_log_get_or_create(log)
     db.update_status(season_status_id)
-    status = "episode log added successfully" if add else "episode already exists"
-    return {"res":add,
-            "status": status,
-            "episode_log_id": episode_log_id,
-            "episode" : post_episode,
-            "title": title,
-            "watch_date": watch_date}
+    status = "episode log added successfully" if added else "episode already exists"
+    return {
+        "res": added,
+        "status": status,
+        "episode_log_id": episode_log_id,
+        "episode": log.episode,
+        "title": log.episode_title,
+        "watch_date": log.watch_date,
+    }
 
 
 @app.patch("/episodes/{episode_id}")
-def episode_log(body: dict = Body(...)):
-    episode_id = parse_int(body.get("episode_id"), "episode_id")
-    update_episode = parse_int(body.get("episode"), "episode")
-    episode_title = clean_text(body.get("episode_title"))
-    watch_date = clean_text(body.get("watch_date")) or date.today().isoformat()
+def update_episode(episode_id: int, body: dict = Body(...)):
+    log = EpisodeLogUpdate(id=episode_id, **episode_fields(body, creating=False))
+    updated = db.episode_log_update(log)
+    status = "episode log updated successfully" if updated else "failed to update episode log"
+    return {"res": updated, "status": status}
 
-    validate_input(episodes=update_episode,episode_title=episode_title,watch_date=watch_date)
-
-    update = db.episode_log_update(pk=episode_id,episode=update_episode,episode_title=episode_title,watch_date=watch_date)
-    status = "episode log updated successfully" if update else "failed to update episode log"
-    return {
-        "res": update,
-        "status": status
-    }
 
 @app.delete("/episodes/{episode_id}")
 def episode_log(episode_id:int):
@@ -225,15 +180,25 @@ def season_status(anime_id:int = None,
     status = status.lower() if status is not None else None
     air_season = air_season.lower() if air_season is not None else None
     
-    return db.lookup_season_status(anime_id,get_season,status,season_title,total_episodes,air_year,air_season,rate)
+    try:
+        filters = SeasonFilters(
+            anime_id=anime_id, type=get_season, status=status, season_title=season_title,
+            total_episodes=total_episodes, air_year=air_year, air_season=air_season, rate=rate,
+        )
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail=error.errors(include_context=False)) from error
+    return db.lookup_season_status(filters)
 
 @app.get("/lookup/episode_log")
-def episode_log(season_status_id:int = None, get_episode:int = None,title:str = None, watch_date:str = None):
-    return db.lookup_episode_log(season_status_id=season_status_id,episode=get_episode,episode_title=title,watch_date=watch_date)
+def episode_log(season_status_id:int = None, get_episode:int = None,title:str = None, watch_date: date | None = None):
+    filters = EpisodeFilters(
+        season_status_id=season_status_id, episode=get_episode, episode_title=title, watch_date=watch_date,
+    )
+    return db.lookup_episode_log(filters)
 
 @app.get("/anime/resolve")
 def anime(title:str, get_season:str = None, get_episode:int = None):
-    return db.lookup_anime_resolve(title,get_season,get_episode)
+    return db.lookup_anime_resolve(AnimeResolveQuery(title=title, type=get_season, episode=get_episode))
 
 @app.get("/season/resolve")
 def season(season_id):
@@ -256,8 +221,9 @@ def count():
 
 @app.get("/count/episodes")
 def count(anime_id:int, season_status_id:int = None):
-    res = db.count_watched_episode(anime_id,season_status_id)
-    total = db.count_total_episodes(anime_id,season_status_id)
+    query = EpisodeCountQuery(anime_id=anime_id, season_status_id=season_status_id)
+    res = db.count_watched_episode(query)
+    total = db.count_total_episodes(query)
     return {"anime_id":anime_id,
             "season_status_id": season_status_id,
             "total_episodes": total,
@@ -337,4 +303,13 @@ def store_anime(anilist_id:int):
 
 
 #-----------------staticfiles---------------------------------------
-app.mount("/", StaticFiles(directory=Path(__file__).resolve().parents[1] / "frontEnd", html=True))
+class FrontendFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        url_path = scope["path"]
+        if url_path in ("/", "/index.html") or (url_path.startswith("/js/") and url_path.endswith(".js")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", FrontendFiles(directory=Path(__file__).resolve().parents[1] / "frontEnd", html=True))

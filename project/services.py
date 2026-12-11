@@ -1,3 +1,4 @@
+
 from collections import deque
 from datetime import date
 import re
@@ -5,11 +6,11 @@ import re
 if __package__:
     from . import anilist_request as ar
     from . import bangumi_request as br
-    from . import utilities as util
+    from .model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus
 else:
     import anilist_request as ar
     import bangumi_request as br
-    import utilities as util
+    from model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus
 
 class SearchAnimeService:
     def __init__(self):
@@ -115,20 +116,6 @@ class SearchAnimeService:
 
         return self.collection
 
-    def organise_anime(self):
-        if not self.collection:
-            return None
-
-        main_title = self.collection[0]["title"]
-
-        for anime in self.collection:
-            anime["subtitle"] = util.extract_subtitle(
-                main_title, anime["title"]
-            )
-
-
-        return self.collection
-
 class StoreAnimeService:
     def __init__(self,db):
         self.db = db
@@ -136,31 +123,28 @@ class StoreAnimeService:
     def save_collection(self,collection):
         if not collection:
             return False
-        title = collection[0]["title"]
-        title_jp = collection[0]["title_jp"]
+        entries = [AniListSeasonData.model_validate(entry) for entry in collection]
+        show = Anime.from_anilist(entries[0])
 
-        for anime in collection:
-            existing = self.db.is_anilist_id_existing(anime["id"])
-            if existing:
-                anime_id = existing[0]["anime_id"]
-                break
-        else:
-            _, anime_id = self.db.anime_get_or_create(title =title, title_jp=title_jp)
+        with self.db.get_connection(immediate=True) as connection:
+            for entry in entries:
+                existing = self.db.is_anilist_id_existing(entry.id, connection=connection)
+                if existing:
+                    anime_id = existing[0]["anime_id"]
+                    break
+            else:
+                _, anime_id = self.db.anime_get_or_create(show, connection=connection)
 
-        self.db.set_anime_banner(anime_id, collection[0].get("bannerImage"))
-        for anime in collection:
-            cover = anime.get("coverImage") or {}
-            try:
-                self.db.season_status_get_or_create(fk=anime_id,
-                                            anilist_id=anime["id"],
-                                            season=anime["format"],
-                                            season_title = anime["subtitle"],
-                                            total_episodes=anime["episodes"],
-                                            air_year=anime["seasonYear"], 
-                                            air_season=anime["season"],
-                                            cover_image=cover.get("extraLarge") or cover.get("large") or cover.get("medium"))
-            except Exception as e:
-                print(e)
+            self.db.anime_update(
+                AnimeUpdate(id=anime_id, title_en=show.title_en),
+                connection=connection,
+            )
+            for entry in entries:
+                saved, _ = self.db.season_status_get_or_create(
+                    SeasonStatus.from_anilist(entry, anime_id), connection=connection,
+                )
+                if not saved:
+                    raise ValueError(f"AniList ID {entry.id} is already linked to another anime")
         return "Done"
 
 
