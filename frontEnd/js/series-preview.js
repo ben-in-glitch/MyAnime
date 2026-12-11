@@ -179,8 +179,8 @@ async function loadSeriesChineseTitles(card, inputs, seasonsById, entries) {
 
 function showAniListMatch(card, match, alternatives) {
   const describe = anime => {
-    const { chinese, native, english, romaji } = anime.title;
-    const names = [...new Set([chinese, native || romaji, english].filter(Boolean))];
+    const { chinese, native, english } = anime.title;
+    const names = [...new Set([chinese, native, english].filter(Boolean))];
     return [names.join(" / ") || "未命名", anime.seasonYear].filter(Boolean).join(" · ");
   };
 
@@ -348,7 +348,7 @@ export async function importSelectedSeasons(form, data) {
     updateImportButton(form);
   }
 
-  if (added) Object.assign(filter, { title: "", year: "", finishedYear: "", quarter: "", type: "", rating: "", status: "全部" });
+  if (added) Object.assign(filter, { title: "", year: "", finishedYear: "", quarter: "", type: "", rating: "", status: "待看" });
   const message = failures.length
     ? `已加入 ${added} 個項目。未儲存：${failures.join("、")}。可再次送出重試。`
     : `已加入待看清單，共 ${added} 個項目`;

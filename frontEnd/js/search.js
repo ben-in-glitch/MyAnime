@@ -31,9 +31,9 @@ function createSearchCard(anime, isSeasonal) {
     if (matchedId) card.dataset.resultId = matchedId;
   }
   refreshImport(card);
-  const { chinese, native, romaji, english } = anime.title;
+  const { chinese, native, english } = anime.title;
 
-  const animeTitle = chinese || native || romaji || english || "未命名";
+  const animeTitle = chinese || native || english || "未命名";
   card.querySelector("[data-title-zh]").textContent = animeTitle;
 
   const japaneseTitle = card.querySelector("[data-title-ja]");

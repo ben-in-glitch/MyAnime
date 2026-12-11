@@ -163,8 +163,7 @@ input[type="checkbox"] { accent-color: var(--berry); width: 18px; height: 18px; 
   transform: rotate(45deg);
 }
 .group[open] > summary .group-chevron,
-.season-details[open] > summary .group-chevron,
-.season-logs[open] > summary .group-chevron { transform: rotate(225deg); }
+.season-progress[aria-expanded="true"] .group-chevron { transform: rotate(225deg); }
 .search-summary, .search-season {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -264,11 +263,13 @@ input[type="checkbox"] { accent-color: var(--berry); width: 18px; height: 18px; 
 }
 .season-cover { grid-row: 1 / span 2; }
 .season-cover .cover { width: clamp(50px, 8vw, 64px); }
-.season-overview, .season-details { grid-column: 2; min-width: 0; }
+.season-overview, .season-info, .season-detail-content { grid-column: 2; min-width: 0; }
 .season-overview { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; }
 .season-copy { display: grid; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
+.season-copy .meta { line-height: 1.35; }
+.season-info { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
 .season-metadata { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
-.season-overview :is(button, select) { min-height: 32px; padding: .2rem .55rem; }
+.season-overview :is(button, select), .season-metadata select { min-height: 32px; padding: .2rem .55rem; }
 .season-status { display: grid; min-width: 0; gap: 4px; color: var(--muted); font-size: .875rem; }
 .season-status select { max-width: 100%; border-color: var(--line); }
 .season-rating { display: flex; align-items: center; gap: 6px; }
@@ -326,11 +327,15 @@ select[data-rating-value]:not([data-rating-value=""]) {
   background: color-mix(in srgb, var(--filter-tone) 48%, var(--surface));
   border-color: var(--filter-tone);
 }
-.series-card .season-progress {
+.season-progress {
   display: flex;
   align-items: center;
+  flex: 1 1 12rem;
+  min-width: 0;
   gap: 10px;
   min-height: 30px;
+  padding: 0;
+  border: 0;
   background: transparent;
   border-radius: 6px;
   font-size: .875rem;
@@ -350,26 +355,10 @@ select[data-rating-value]:not([data-rating-value=""]) {
 .season-progress progress::-webkit-progress-bar { background: var(--progress-track); }
 .season-progress progress::-webkit-progress-value { background: var(--berry); border-radius: 999px; }
 .season-progress progress::-moz-progress-bar { background: var(--berry); border-radius: 999px; }
-.season-detail-content { display: grid; gap: 10px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
-.season-watch { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
-.season-watch-info { display: grid; gap: 4px; overflow-wrap: anywhere; }
-.season-watch > .card-options { margin-inline-start: auto; }
+.season-detail-content { padding-top: 10px; border-top: 1px solid var(--line); }
 .season-dates { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.season-actions { gap: 6px; justify-content: flex-end; }
+.season-actions { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .season-actions [data-action="finish"] { background: var(--surface); }
-.season-logs { min-width: 0; border-top: 1px solid var(--line); }
-.series-card .season-logs > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 0 0;
-  background: transparent;
-  font-size: .875rem;
-  font-weight: 700;
-}
-.season-logs [data-log-count] { font-weight: 400; }
-.season-log-content { padding-top: 12px; }
 .series-card-wrap summary::-webkit-details-marker { display: none; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }

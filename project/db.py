@@ -264,6 +264,8 @@ class AnimeDB:
                   f"s.season_title_en AS season_title_en, "
                   f"s.total_episodes AS total_episodes, "
                   f"MAX(e.episode) AS cur_episode, "
+                  f"COUNT(e.id) AS watched_count, "
+                  f"COUNT(CASE WHEN e.episode BETWEEN 1 AND s.total_episodes THEN 1 END) AS watched_in_range, "
                   f"s.status AS status, "
                   f"s.air_year AS air_year, "
                   f"s.air_season AS air_season, "

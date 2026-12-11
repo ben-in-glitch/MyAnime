@@ -1,4 +1,4 @@
-from .model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus
+
 from collections import deque
 from datetime import date
 import re
@@ -6,9 +6,11 @@ import re
 if __package__:
     from . import anilist_request as ar
     from . import bangumi_request as br
+    from .model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus
 else:
     import anilist_request as ar
     import bangumi_request as br
+    from model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus
 
 class SearchAnimeService:
     def __init__(self):

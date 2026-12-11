@@ -23,7 +23,8 @@ const cover = (season, title) => season?.cover
   : placeholder(title);
 export const meta = season => [season.year && `${season.year} ${season.quarter || ""}`, season.type, season.total == null ? "集數未定" : `${season.total} 集`]
   .filter(Boolean).map(escapeHtml).join(" · ");
-export const progressText = season => season.total == null ? `已看 ${season.logs.length} 集` : `${season.logs.length} / ${season.total} 集`;
+export const watchedCount = season => season.logs?.length ?? season.watchedCount;
+export const progressText = season => season.total == null ? `已看 ${watchedCount(season)} 集` : `${watchedCount(season)} / ${season.total} 集`;
 export const matchesTitle = (show, query) => [show.title, show.japanese, show.english].some(name => (name || "").toLowerCase().includes(query.trim().toLowerCase()));
 
 export function preserveTitleSelection(container, summarySelector) {

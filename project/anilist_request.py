@@ -102,6 +102,7 @@ def search_anime(title):
           episodes
           status
           type
+          format
           genres
           bannerImage
           coverImage { extraLarge large medium }
