@@ -29,6 +29,10 @@ export async function* fetchChineseTitleStages(entries, signal) {
 export async function fetchAniListMatch(title, airDate) {
   const params = new URLSearchParams({ anime: title, year_date: airDate || "" });
   const response = await fetch(`/lookup/anime_external_jp?${params}`);
-  if (!response.ok) throw new Error(`AniList 作品比對失敗 (${response.status})`);
-  return response.json();
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    const detail = result?.detail;
+    throw new Error(typeof detail === "string" ? detail : `AniList 作品比對失敗 (${response.status})`);
+  }
+  return result;
 }
