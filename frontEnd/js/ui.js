@@ -70,7 +70,7 @@ export function hideCoverPreview() {
 
 main.addEventListener("pointerover", event => {
   const thumbnail = event.target.closest("img[data-preview-src]");
-  if (!thumbnail || event.pointerType === "touch" || thumbnail.closest(".search-summary")) return;
+  if (!thumbnail || event.pointerType === "touch" || !thumbnail.closest(".search-season, .season-cover")) return;
 
   hoveredCover = thumbnail;
   coverPreview.hidden = true;

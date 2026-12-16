@@ -17,7 +17,7 @@ export function updateSeriesHeading(card) {
 }
 
 function updateArrows(track) {
-  const form = track.closest("form");
+  const form = track.closest(".preview-body");
   form.querySelector('[data-scroll="-1"]').disabled = track.scrollLeft <= 1;
   form.querySelector('[data-scroll="1"]').disabled =
     track.scrollLeft + track.clientWidth >= track.scrollWidth - 1;
@@ -25,12 +25,42 @@ function updateArrows(track) {
 
 export function centerTimeline(card) {
   if (!card.isConnected || !card.open || !inPosterGrid(card)) return;
-  const track = card.querySelector("[data-import-seasons]");
+  centerTrack(card.querySelector("[data-timeline]"));
+}
+
+export function centerTrack(track) {
   const current = track.querySelector('[aria-current="true"]');
   if (current) {
     track.scrollLeft = current.offsetLeft + (current.offsetWidth - track.clientWidth) / 2;
   }
   updateArrows(track);
+}
+
+export function setupTimeline(results) {
+  results.addEventListener("click", event => {
+    const arrow = event.target.closest("[data-scroll]");
+    if (arrow) {
+      const track = arrow.closest(".preview-body").querySelector("[data-timeline]");
+      track.scrollBy({
+        left: Number(arrow.dataset.scroll) * track.clientWidth * 0.8,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+    }
+  });
+  results.addEventListener("wheel", event => {
+    if (results.dataset.layout !== "grid" || event.ctrlKey || event.shiftKey) return;
+    const track = event.target.closest("[data-timeline]");
+    if (!track || track.scrollWidth <= track.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    // Preserve native horizontal trackpad gestures. Convert vertical wheel units to pixels.
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 18 :
+      event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? track.clientWidth : 1;
+    event.preventDefault();
+    hideCoverPreview();
+    track.scrollLeft += event.deltaY * unit;
+  }, { passive: false });
+  results.addEventListener("scroll", event => {
+    if (event.target.matches("[data-timeline]") && results.dataset.layout === "grid") updateArrows(event.target);
+  }, true);
 }
 
 function setupTitlePreview(results) {
@@ -43,7 +73,7 @@ function setupTitlePreview(results) {
 
   results.addEventListener("pointerover", event => {
     if (event.pointerType === "touch") return;
-    const label = event.target.closest("[data-search-titles] > *, .search-season strong");
+    const label = event.target.closest("[data-search-titles] > *, .search-season strong, .poster-open strong, .poster-season");
     if (!label) return;
     hide();
     timer = setTimeout(() => {
@@ -69,7 +99,7 @@ function setupTitlePreview(results) {
 
 export function setupSearchGrid() {
   const results = byId("search-results");
-  setupTitlePreview(results);
+  setupTitlePreview(byId("main"));
   const options = document.querySelectorAll("button[data-layout]");
   document.addEventListener("click", event => {
     if (results.dataset.layout !== "grid") return;
@@ -99,29 +129,8 @@ export function setupSearchGrid() {
       summary.parentElement.classList.toggle("switching", Boolean(previous && previous !== summary.parentElement));
       if (previous && previous !== summary.parentElement) previous.open = false;
     }
-    const arrow = event.target.closest("[data-scroll]");
-    if (arrow) {
-      const track = arrow.form.querySelector("[data-import-seasons]");
-      track.scrollBy({
-        left: Number(arrow.dataset.scroll) * track.clientWidth * 0.8,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      });
-    }
   });
-  results.addEventListener("wheel", event => {
-    if (results.dataset.layout !== "grid" || event.ctrlKey || event.shiftKey) return;
-    const track = event.target.closest("[data-import-seasons]");
-    if (!track || track.scrollWidth <= track.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-    // Preserve native horizontal trackpad gestures. Convert vertical wheel units to pixels.
-    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 18 :
-      event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? track.clientWidth : 1;
-    event.preventDefault();
-    hideCoverPreview();
-    track.scrollLeft += event.deltaY * unit;
-  }, { passive: false });
-  results.addEventListener("scroll", event => {
-    if (event.target.matches("[data-import-seasons]") && inPosterGrid(event.target)) updateArrows(event.target);
-  }, true);
+  setupTimeline(results);
   window.addEventListener("resize", () => {
     const card = results.querySelector(".search-card[open]");
     if (card) centerTimeline(card);

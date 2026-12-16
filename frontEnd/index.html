@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyAnime|Dashboard</title>
 <link rel="stylesheet" href="./main.css?v=layout-19">
-<link rel="stylesheet" href="./search-grid.css?v=poster-depth-9">
+<link rel="stylesheet" href="./search-grid.css?v=library-view-10">
+<link rel="stylesheet" href="./library-grid.css?v=season-scores-2">
 </head>
 <body>
 <header>
@@ -63,11 +64,15 @@
       </section>
     </section>
 
-    <section class="shell" data-view="library">
-      <div class="between">
+    <section data-view="library">
+      <div class="shell between">
         <h1 tabindex="-1">我的清單</h1>
+        <div class="result-layout" role="group" aria-label="清單顯示方式">
+          <button type="button" data-action="library-layout" data-id="grid" aria-pressed="true">海報</button>
+          <button type="button" data-action="library-layout" data-id="list" aria-pressed="false">列表</button>
+        </div>
       </div>
-      <section class="panel">
+      <section class="shell panel">
         <div class="actions" id="status-filters" aria-label="觀看狀態篩選"></div>
         <form id="filter-form" class="filters spaced">
           <label class="grow">作品名稱<input name="title" placeholder="搜尋清單"></label>
@@ -78,9 +83,36 @@
           <button>篩選</button>
         </form>
       </section>
-      <section class="section stack">
+      <section class="shell section stack" id="library-results" data-layout="grid">
         <div id="library-groups" class="stack"></div>
         <p id="library-empty" class="panel empty" hidden>目前沒有符合條件的收藏。</p>
+        <aside id="library-drawer" class="series-expanded search-import series-card-wrap" aria-labelledby="library-drawer-title" hidden>
+          <div class="preview-heading">
+            <div class="preview-heading-copy">
+              <div class="preview-titles">
+                <h2 id="library-drawer-title"></h2>
+                <p class="meta" lang="ja"></p>
+                <p class="meta" lang="en"></p>
+              </div>
+              <p class="meta" data-library-stats></p>
+            </div>
+            <button type="button" class="drawer-close" aria-label="關閉系列管理" data-action="close-library">×</button>
+          </div>
+          <div class="preview-body">
+            <div class="timeline-tools">
+              <h3>系列作品</h3>
+              <button type="button" data-scroll="-1" aria-label="向左捲動時間軸">‹</button>
+              <button type="button" data-scroll="1" aria-label="向右捲動時間軸">›</button>
+            </div>
+            <div class="series-seasons" data-timeline></div>
+            <div id="library-season-editor" data-season-editor></div>
+          </div>
+          <div class="actions search-import-actions">
+            <button type="button" data-action="find-seasons">探索續作</button>
+            <button type="button" data-action="edit-show">編輯作品</button>
+            <button type="button" data-action="delete-show" class="text-danger">刪除作品</button>
+          </div>
+        </aside>
       </section>
     </section>
 
@@ -90,6 +122,36 @@
     </section>
   </main>
 </div>
+<template id="library-poster">
+  <article class="library-poster" data-show-id>
+    <button type="button" class="poster-open" data-action="open-library" aria-controls="library-drawer">
+      <span data-cover></span>
+      <span class="poster-state"></span><span class="poster-rating"></span>
+      <strong></strong>
+      <span class="meta poster-season"></span>
+      <span class="meta" data-filter-change hidden></span>
+      <span class="season-progress">
+        <span data-progress-track hidden>
+          <span data-episode-marker aria-hidden="true" hidden></span>
+          <progress data-season-progress></progress>
+        </span>
+        <span data-progress-label></span>
+      </span>
+    </button>
+    <button type="button" class="poster-increment" data-action="increment">+1 集</button>
+  </article>
+</template>
+<template id="library-season">
+  <button type="button" class="search-season" data-action="select-library-season" aria-controls="library-season-editor">
+    <span class="timeline-date"></span>
+    <span data-cover></span>
+    <span class="search-card-copy"><strong></strong><span class="timeline-meta"></span></span>
+    <span class="season-card-footer">
+      <span class="poster-state"></span>
+      <span class="season-score" hidden></span>
+    </span>
+  </button>
+</template>
 <template id="search-card">
   <details class="group search-card" data-result-id>
     <summary class="search-summary">
@@ -126,7 +188,11 @@
           <button type="button" data-scroll="1" aria-label="向右捲動時間軸" disabled>›</button>
         </div>
         <p class="meta" data-import-hint>選擇要加入待看清單的條目。</p>
-        <div class="series-seasons" data-import-seasons></div>
+        <p class="meta" data-import-destination hidden></p>
+        <label data-import-target hidden>此系列分屬多張清單卡片，請選擇要加入的卡片
+          <select name="animeId" disabled required></select>
+        </label>
+        <div class="series-seasons" data-import-seasons data-timeline></div>
         <details class="search-match" data-anilist-match hidden>
           <summary>比對結果</summary>
           <dl class="meta">

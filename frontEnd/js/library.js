@@ -1,4 +1,6 @@
+import { averageRating, closeLibraryDrawer, display, libraryPoster, renderLibraryDrawer, revealSeasonEditor } from "./library-grid.js";
 import { confirm, openEditor } from "./dialogs.js";
+import { nextEpisode, representativeSeason } from "./poster-season.js";
 import {
   anilistQuarters, byId, cloneTemplate, dateToday, field, main, matchesTitle, meta, notify, options,
   preserveTitleSelection, progressText, quarters, save, select, setButtonIds, setCover, textInput, watchedCount,
@@ -23,6 +25,7 @@ const initialMatches = new Map();
 export function applyLibraryFilter(values = {}) {
   Object.assign(filter, values);
   initialMatches.clear();
+  closeLibraryDrawer();
 }
 
 const expandedSeasons = new Set();
@@ -31,20 +34,25 @@ const seasonLogRequests = new WeakMap();
 const ratings = [0, 1, 2, 3, 4, 5];
 preserveTitleSelection(byId("library-groups"), ".series-card > summary");
 export const tracked = season => ({ ...season, status: statuses[0], rating: "", logs: [] });
-let savedAniListIds = new Set();
+let savedOwners = new Map();
 let savedIdsRequest;
-export const inLibrary = id => savedAniListIds.has(String(id)) ||
+export const inLibrary = id => savedOwners.has(String(id)) ||
   library.some(show => show.seasons.some(season => season.id === id));
+
+export function savedAnimeId(id) {
+  return savedOwners.get(String(id)) ??
+    library.find(show => show.seasons.some(season => season.id === String(id)))?.animeId;
+}
 
 export function loadSavedAniListIds() {
   savedIdsRequest ??= (async () => {
     const response = await fetch("/lookup/season_status");
     if (!response.ok) throw new Error("無法確認已收藏的項目");
     const seasons = await response.json();
-    savedAniListIds = new Set((seasons ?? [])
+    savedOwners = new Map((seasons ?? [])
       .filter(season => season.anilist_id != null)
-      .map(season => String(season.anilist_id)));
-    return savedAniListIds.size;
+      .map(season => [String(season.anilist_id), season.id]));
+    return savedOwners.size;
   })().finally(() => { savedIdsRequest = undefined; });
   return savedIdsRequest;
 }
@@ -178,14 +186,67 @@ function seriesStats(seasons) {
   const finished = seasons.filter(season => season.status === statusLabels.finished);
   const dropped = seasons.filter(season => season.status === statusLabels.quit);
   const unfinished = seasons.filter(season => season.status !== statusLabels.finished && season.status !== statusLabels.quit);
-  const ratings = seasons.filter(season => String(season.rating ?? "").trim() !== "").map(season => Number(season.rating));
-  const average = ratings.length ? (ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length).toFixed(1) : "未看";
+  const average = averageRating(seasons) ?? "尚未評分";
   return [
     ["總計", `${seasonCounts(seasons)} · 平均分數 (${average})`],
     ["已看完", seasonCounts(finished)],
     ["還沒看完", seasonCounts(unfinished)],
     ["棄追", seasonCounts(dropped)],
   ];
+}
+
+function markFilterChange(row, season, matches, initial) {
+  const previousStatus = initial?.statuses.get(season.id);
+  const change = row.querySelector("[data-filter-change]");
+  if (previousStatus && !matches.includes(season)) {
+    change.hidden = false;
+    change.textContent = previousStatus !== season.status ? `已移至「${season.status}」` : "已不符合目前篩選";
+  }
+}
+
+function createSeasonRow(show, season, matches, initial, hasSeasonFilters) {
+  const row = cloneTemplate("season-row");
+  row.dataset.seasonId = season.id;
+  row.classList.toggle("filter-match", hasSeasonFilters && matches.includes(season));
+  markFilterChange(row, season, matches, initial);
+  const title = `${show.title} ${season.title}`;
+  row.querySelector("h3").textContent = season.title;
+  for (const [selector, name] of [["[data-season-title-ja]", season.japanese], ["[data-season-title-en]", season.english]]) {
+    const label = row.querySelector(selector);
+    label.textContent = name || "";
+    label.hidden = !name || name === season.title;
+  }
+  row.querySelector("[data-season-meta]").innerHTML = meta(season);
+  const status = row.querySelector("[data-season-status]");
+  status.dataset.seasonStatus = season.id;
+  status.dataset.watchStatus = statusCodes[season.status] ?? "";
+  status.setAttribute("aria-label", `${title}觀看狀態`);
+  status.innerHTML = options(statuses, season.status);
+  const pending = pendingSeasonWrites.has(season.id);
+  status.disabled = pending;
+  const rating = row.querySelector("[data-season-rating]");
+  rating.setAttribute("aria-label", `${title}評分`);
+  rating.dataset.ratingValue = season.rating;
+  rating.innerHTML = options(ratings, season.rating, "尚未評分");
+  rating.disabled = pending;
+  row.querySelector('[data-action="increment"]').disabled = pending;
+  const savedEpisodes = season.logs?.filter(log => log.id != null && log.number >= 1 && log.number <= season.total).length
+    ?? season.watchedInRange;
+  row.querySelector('[data-action="finish"]').disabled = pending || !season.total ||
+    (season.status === statusLabels.finished && savedEpisodes >= season.total);
+  renderSeasonProgress(row, season, title);
+  renderSeasonLogs(row, season);
+  return row;
+}
+
+function matchesSeason(season, status) {
+  const finished = status === statusLabels.finished;
+  const year = finished ? filter.finishedYear : filter.year;
+  return (status === "全部" || season.status === status) &&
+    (!year || (finished ? season.lastWatchDate?.slice(0, 4) : String(season.year)) === year) &&
+    (!filter.quarter || season.quarter === filter.quarter) &&
+    (!filter.type || season.type === filter.type) &&
+    (!filter.rating || String(season.rating) === filter.rating);
 }
 
 export function libraryView() {
@@ -199,14 +260,9 @@ export function libraryView() {
   }
   const year = filteringFinished ? filter.finishedYear : filter.year;
   const hasSeasonFilters = Boolean(year || filter.quarter || filter.type || filter.rating || filter.status !== "全部");
-  const visibleShows = library.flatMap(show => {
-    if (!matchesTitle(show, filter.title)) return [];
-    const matches = show.seasons.filter(season =>
-      (filter.status === "全部" || season.status === filter.status) &&
-      (!year || (filteringFinished ? season.lastWatchDate?.slice(0, 4) : String(season.year)) === year) &&
-      (!filter.quarter || season.quarter === filter.quarter) &&
-      (!filter.type || season.type === filter.type) &&
-      (!filter.rating || String(season.rating) === filter.rating));
+  const candidates = library.filter(show => matchesTitle(show, filter.title));
+  const visibleShows = candidates.flatMap(show => {
+    const matches = show.seasons.filter(season => matchesSeason(season, filter.status));
     // Keep the series in place while its seasons are edited under the same filter.
     let initial = initialMatches.get(show.id);
     if (initial && !show.seasons.some(season => initial.statuses.has(season.id))) {
@@ -230,6 +286,22 @@ export function libraryView() {
   });
   const groups = visibleShows.map(({ show, matches, initial }) => {
     const seasons = [...show.seasons].sort(chronologicalOrder);
+    if (display.layout === "grid") {
+      const primary = representativeSeason(matches, seasons, initial);
+      const poster = libraryPoster(show, primary, statusCodes[primary?.status], pendingSeasonWrites.has(primary?.id), loadSeasonLogs);
+      if (primary) {
+        renderProgressMeter(poster, primary, primary.title);
+        markFilterChange(poster, primary, matches, initial);
+      }
+      if (display.showId === show.id) {
+        const active = seasons.find(season => season.id === display.seasonId) ?? primary;
+        display.seasonId = active?.id;
+        const row = active && createSeasonRow(show, active, matches, initial, hasSeasonFilters);
+        if (row) setLibraryCover(row, active, active.title);
+        renderLibraryDrawer(show, seasons, active, row, seriesStats(seasons)[0][1], statusCodes);
+      }
+      return poster;
+    }
     const wrapper = cloneTemplate("series-card");
     const card = wrapper.querySelector(".series-card");
     card.dataset.showId = show.id;
@@ -248,48 +320,15 @@ export function libraryView() {
     });
     const actions = wrapper.querySelector(".group-actions");
     setButtonIds(actions, show.id);
-    const rows = seasons.map(season => {
-      const row = cloneTemplate("season-row");
-      row.dataset.seasonId = season.id;
-      row.classList.toggle("filter-match", hasSeasonFilters && matches.includes(season));
-      const previousStatus = initial?.statuses.get(season.id);
-      const change = row.querySelector("[data-filter-change]");
-      if (previousStatus && !matches.includes(season)) {
-        change.hidden = false;
-        change.textContent = previousStatus !== season.status ? `已移至「${season.status}」` : "已不符合目前篩選";
-      }
-      const title = `${show.title} ${season.title}`;
-      row.querySelector("h3").textContent = season.title;
-      for (const [selector, name] of [["[data-season-title-ja]", season.japanese], ["[data-season-title-en]", season.english]]) {
-        const label = row.querySelector(selector);
-        label.textContent = name || "";
-        label.hidden = !name || name === season.title;
-      }
-      row.querySelector("[data-season-meta]").innerHTML = meta(season);
-      const status = row.querySelector("[data-season-status]");
-      status.dataset.seasonStatus = season.id;
-      status.dataset.watchStatus = statusCodes[season.status] ?? "";
-      status.setAttribute("aria-label", `${title}觀看狀態`);
-      status.innerHTML = options(statuses, season.status);
-      const pending = pendingSeasonWrites.has(season.id);
-      status.disabled = pending;
-      const rating = row.querySelector("[data-season-rating]");
-      rating.setAttribute("aria-label", `${title}評分`);
-      rating.dataset.ratingValue = season.rating;
-      rating.innerHTML = options(ratings, season.rating, "尚未評分");
-      rating.disabled = pending;
-      row.querySelector('[data-action="increment"]').disabled = pending;
-      const savedEpisodes = season.logs?.filter(log => log.id != null && log.number >= 1 && log.number <= season.total).length
-        ?? season.watchedInRange;
-      row.querySelector('[data-action="finish"]').disabled = pending || !season.total ||
-        (season.status === statusLabels.finished && savedEpisodes >= season.total);
-      renderSeasonProgress(row, season, title);
-      renderSeasonLogs(row, season);
-      return row;
-    });
+    const rows = seasons.map(season => createSeasonRow(show, season, matches, initial, hasSeasonFilters));
     card.querySelector("[data-series-seasons]").append(...rows);
     setLibraryArtwork(card, show);
     return wrapper;
+  });
+  if (display.showId && !visibleShows.some(({ show }) => show.id === display.showId)) closeLibraryDrawer();
+  byId("library-results").dataset.layout = display.layout;
+  main.querySelectorAll('[data-action="library-layout"]').forEach(button => {
+    button.setAttribute("aria-pressed", button.dataset.id === display.layout);
   });
   const filters = byId("status-filters");
   if (!filters.hasChildNodes()) {
@@ -299,12 +338,16 @@ export function libraryView() {
       button.dataset.action = "status-filter";
       button.dataset.id = status;
       if (statusCodes[status]) button.dataset.watchStatus = statusCodes[status];
-      button.textContent = status;
+      button.append(status, document.createElement("span"));
       filters.append(button);
     });
   }
   filters.querySelectorAll("button").forEach(button => {
-    button.setAttribute("aria-pressed", button.dataset.id === filter.status);
+    const status = button.dataset.id;
+    const count = candidates.filter(show => show.seasons.some(season => matchesSeason(season, status)) ||
+      (!show.seasons.length && status === "全部" && !filter.year && !filter.quarter && !filter.type && !filter.rating)).length;
+    button.querySelector("span").textContent = count;
+    button.setAttribute("aria-pressed", status === filter.status);
   });
   const form = byId("filter-form");
   const fields = form.elements;
@@ -330,7 +373,7 @@ export function updateLibraryFilterColors(form) {
   rating.dataset.ratingValue = rating.value;
 }
 
-function renderSeasonProgress(container, season, title) {
+function renderProgressMeter(container, season, title) {
   const progress = container.querySelector("[data-season-progress]");
   const hasTotal = season.total > 0;
   const track = container.querySelector("[data-progress-track]");
@@ -347,13 +390,19 @@ function renderSeasonProgress(container, season, title) {
     track.style.setProperty("--position", `${100 * (progress.value - 0.5) / progress.max}%`);
   }
   container.querySelector("[data-progress-label]").textContent = hasTotal ? season.total : progressLabel;
+  return progressLabel;
+}
+
+function renderSeasonProgress(container, season, title) {
+  const progressLabel = renderProgressMeter(container, season, title);
+  const progress = container.querySelector("[data-season-progress]");
   const button = progress.closest("button");
   const details = container.querySelector("[data-season-details]");
   details.id = `season-details-${season.id}`;
   details.hidden = !expandedSeasons.has(season.id);
   button.setAttribute("aria-controls", details.id);
   button.setAttribute("aria-expanded", String(!details.hidden));
-  const remaining = hasTotal ? `，剩餘 ${progress.max - progress.value} 集` : "";
+  const remaining = season.total > 0 ? `，剩餘 ${progress.max - progress.value} 集` : "";
   button.title = `${progressLabel}${remaining}，點擊查看觀看紀錄`;
   button.setAttribute("aria-label", `${title}，${progressLabel}${remaining}，本季觀看紀錄`);
 
@@ -443,13 +492,6 @@ async function addWatchLog(season, values) {
     return "觀看紀錄已儲存，請重新載入以確認觀看狀態";
   }
   return result.res ? "已儲存觀看紀錄" : "這一集已經有觀看紀錄";
-}
-
-function nextEpisode(season) {
-  const watched = new Set(season.logs.map(log => log.number));
-  let number = 1;
-  while (watched.has(number)) number += 1;
-  return number;
 }
 
 async function finishSeason(season, render) {
@@ -582,6 +624,25 @@ export function handleLibraryAction(button, render, findSeasons) {
   const log = season?.logs?.find(item => item.number === Number(id));
   if (show?.deleting || targetShow?.deleting || (season && pendingSeasonWrites.has(season.id))) return;
   switch (kind) {
+    case "library-layout":
+      closeLibraryDrawer();
+      display.layout = id;
+      render();
+      break;
+    case "close-library": closeLibraryDrawer(true); break;
+    case "open-library":
+    case "select-library-season":
+      if (kind === "open-library" && display.showId === showId) {
+        closeLibraryDrawer(true);
+        break;
+      }
+      display.showId = showId;
+      display.seasonId = seasonId;
+      render();
+      byId("library-drawer").querySelector(kind === "open-library" ? ".drawer-close" : '[aria-current="true"]')
+        ?.focus({ preventScroll: true });
+      if (kind === "select-library-season") revealSeasonEditor();
+      break;
     case "status-filter": applyLibraryFilter({ status: id }); render(); break;
     case "toggle-season-details": {
       const details = button.closest("[data-season-id]").querySelector("[data-season-details]");
@@ -643,7 +704,7 @@ export function handleLibraryAction(button, render, findSeasons) {
           if (show.cover === season.cover) {
             show.cover = [...show.seasons].sort((a, b) => (a.seasonStatusId ?? Infinity) - (b.seasonStatusId ?? Infinity))[0]?.cover;
           }
-          savedAniListIds.delete(season.id);
+          savedOwners.delete(season.id);
           notify("已刪除本季");
         }));
       });
@@ -681,7 +742,7 @@ async function deleteShow(show, render) {
     if (!result.status?.endsWith(" was deleted successfully")) throw new Error("無法刪除作品");
     show.deleted = true;
     library = library.filter(item => item !== show);
-    show.seasons.forEach(season => savedAniListIds.delete(season.id));
+    show.seasons.forEach(season => savedOwners.delete(season.id));
     save("已刪除作品", render);
   } finally {
     show.deleting = false;

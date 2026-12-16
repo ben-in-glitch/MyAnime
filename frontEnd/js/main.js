@@ -6,6 +6,7 @@ import {
 import { importSelectedSeasons, refreshSearchImports, updateImportButton } from "./series-preview.js";
 import { byId, hideCoverPreview, main, notify } from "./ui.js";
 import { setupSearchGrid } from "./search-grid.js";
+import { setupLibraryGrid } from "./library-grid.js";
 
 let page = "library";
 const isExplorePage = () => page === "explore";
@@ -126,6 +127,7 @@ function updateBackToTop() {
 window.addEventListener("scroll", updateBackToTop, { passive: true });
 updateBackToTop();
 setupSearchGrid();
+setupLibraryGrid();
 setSeasonFields();
 render();
 loadLibrary().then(() => {

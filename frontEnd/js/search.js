@@ -30,6 +30,9 @@ export const search = { title: "", mode: "search_anime", seriesId: "" };
 
 function createSearchCard(anime, isSeasonal) {
   const card = cloneTemplate("search-card");
+  if (anime.originAnimeId != null) {
+    card.querySelector("[data-import-form]").dataset.originAnimeId = anime.originAnimeId;
+  }
   if (isSeasonal) {
     card.dataset.anilistId = String(anime.id);
     card.dataset.resultId = String(anime.id);
@@ -135,6 +138,7 @@ export function findSeasons(show, navigate, render, isExplorePage) {
   const source = catalog.find(entry => entry.id === show.id);
   const season = show.seasons.find(entry => /^\d+$/.test(entry.id));
   librarySeriesResult = season ? {
+    originAnimeId: show.animeId,
     id: Number(season.id),
     title: { chinese: season.title, native: season.japanese, english: season.english },
     cover: season.cover, seasonYear: season.year, season: anilistQuarters[season.quarter], episodes: season.total,
@@ -146,7 +150,7 @@ export function findSeasons(show, navigate, render, isExplorePage) {
   byId("search-form").elements.title.value = search.title;
   navigate("explore");
   if (!librarySeriesResult && !source) {
-    searchExternalAnime(search.title, render, isExplorePage);
+    searchExternalAnime(search.title, render, isExplorePage, show.animeId);
     return;
   }
   const results = [...byId("search-results").children];
@@ -396,7 +400,7 @@ function toBangumiCard(anime) {
   };
 }
 
-export async function searchExternalAnime(title, render, isExplorePage) {
+export async function searchExternalAnime(title, render, isExplorePage, originAnimeId) {
   bangumiRequest?.abort();
   const request = new AbortController();
   bangumiRequest = request;
@@ -410,7 +414,7 @@ export async function searchExternalAnime(title, render, isExplorePage) {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const results = await response.json();
     if (bangumiRequest !== request) return;
-    bangumiResults = results.map(toBangumiCard);
+    bangumiResults = results.map(result => ({ ...toBangumiCard(result), originAnimeId }));
   } catch {
     if (bangumiRequest !== request) return;
     bangumiError = "暫時無法搜尋動畫，請再試一次。";

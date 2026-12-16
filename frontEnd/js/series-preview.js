@@ -1,8 +1,8 @@
-import { applyLibraryFilter, catalog, inLibrary, library, loadSavedAniListIds, tracked } from "./library.js";
+import { applyLibraryFilter, catalog, inLibrary, library, loadSavedAniListIds, savedAnimeId, tracked } from "./library.js";
 import { fetchAniListMatch, fetchChineseTitleStages } from "./title-api.js";
 import { anilistQuarters, byId, cloneTemplate, meta, notify, setCover } from "./ui.js";
 import { centerTimeline, inPosterGrid, updateSeriesHeading } from "./search-grid.js";
-import { releaseKey, uniqueSavedReleases } from "./saved-titles.js";
+import { importTargetIds, releaseKey, uniqueSavedReleases } from "./saved-titles.js";
 
 export const seriesPreviews = new WeakMap();
 const matchedAniListIds = new Map();
@@ -91,6 +91,27 @@ export function populateImport(card, show) {
   form.querySelector("[data-import-seasons]").replaceChildren(...rows);
 }
 
+function refreshImportTarget(form, source) {
+  const label = form.querySelector("[data-import-target]");
+  const select = label.querySelector("select");
+  const ids = importTargetIds(form.dataset.originAnimeId, source.seasons, savedAnimeId);
+  const available = source.seasons.some(season => !inLibrary(season.id));
+  const destination = form.querySelector("[data-import-destination]");
+  const single = ids.length === 1 && library.find(item => item.animeId === ids[0]);
+  destination.hidden = !single || !available;
+  destination.textContent = single ? `將加入《${single.title}》` : "";
+  label.hidden = select.disabled = ids.length < 2 || !available;
+  if (ids.length < 2) return ids[0];
+
+  const previous = select.value;
+  select.replaceChildren(new Option("請選擇系列", ""), ...ids.map(id => {
+    const show = library.find(item => item.animeId === id);
+    return new Option(show?.title ?? `系列 #${id}`, String(id));
+  }));
+  if (ids.includes(Number(previous))) select.value = previous;
+  return select.value ? Number(select.value) : null;
+}
+
 export function updateImportButton(form) {
   const count = new FormData(form).getAll("season").length;
   const button = form.querySelector("[data-import-button]");
@@ -100,7 +121,8 @@ export function updateImportButton(form) {
   if (importing) button.textContent = "加入中…";
   else if (loadingTitles) button.textContent = "正在查詢中文片名…";
   else button.textContent = count ? `加入 ${count} 個項目` : "加入清單";
-  button.disabled = importing || loadingTitles || count === 0;
+  const target = form.elements.animeId;
+  button.disabled = importing || loadingTitles || count === 0 || (!target.disabled && !target.value);
 }
 
 export function refreshSearchImports() {
@@ -141,6 +163,8 @@ export function refreshImport(card) {
     badge.hidden = !saved && checkbox.value !== resultId;
   });
   form.querySelector("[data-import-count]").textContent = `共 ${inputs.length} 部作品 · 已收藏 ${savedCount} 部`;
+  const source = seriesPreviews.get(form) ?? catalog.find(item => item.id === form.dataset.showId);
+  if (source) refreshImportTarget(form, source);
   updateImportButton(form);
 }
 
@@ -354,8 +378,16 @@ export async function importSelectedSeasons(form, data) {
       return;
     }
     const first = seasons[0];
-    let show = importAnime.get(form);
-    if (!show || show.deleted) {
+    const targetId = refreshImportTarget(form, source);
+    if (targetId === null) {
+      notify("請先選擇要加入的系列。");
+      return;
+    }
+    let show = targetId === undefined ? importAnime.get(form) : library.find(item => item.animeId === targetId);
+    if ((targetId !== undefined && !show) || show?.deleted || show?.deleting) {
+      throw new Error("清單已變更，請重新整理頁面後再試。");
+    }
+    if (!show) {
       const anime = await postImport("/anime", {
         title: first.title,
         title_jp: first.japanese,
