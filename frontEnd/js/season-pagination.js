@@ -1,3 +1,50 @@
+const probeGap = 500;
+const seriesGap = 1500;
+const clickDelay = 300;
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Track only network reads. Restoring a cached page must not restart the cooldown.
+export class SeasonRequestBuffer {
+  #pages = new Set();
+  #lastPageEnd = -Infinity;
+  #nextSeries = 0;
+
+  async page(read) {
+    const pending = read();
+    this.#pages.add(pending);
+    try {
+      return await pending;
+    } finally {
+      this.#pages.delete(pending);
+      this.#lastPageEnd = Date.now();
+    }
+  }
+
+  async waitForProbe(signal) {
+    const remaining = this.#lastPageEnd + probeGap - Date.now();
+    if (remaining > 0) await delay(remaining);
+    signal.throwIfAborted();
+  }
+
+  async waitForSeries(stillOpen) {
+    const earliest = Date.now() + clickDelay;
+    while (stillOpen()) {
+      if (this.#pages.size) {
+        await Promise.allSettled(this.#pages);
+        continue;
+      }
+      const ready = Math.max(earliest, this.#lastPageEnd + seriesGap, this.#nextSeries);
+      const remaining = ready - Date.now();
+      if (remaining <= 0) {
+        this.#nextSeries = Date.now() + seriesGap;
+        return true;
+      }
+      await delay(remaining);
+    }
+    return false;
+  }
+}
+
 // The first page has already confirmed that page 2 exists.
 export async function findLastPage(fetchPage) {
   let low = 2;

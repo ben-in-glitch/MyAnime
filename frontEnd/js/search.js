@@ -1,6 +1,6 @@
 import { catalog, inLibrary, loadSavedAniListIds } from "./library.js";
 import { fetchChineseTitleStages } from "./title-api.js";
-import { findLastPage, pageNumbers } from "./season-pagination.js";
+import { findLastPage, pageNumbers, SeasonRequestBuffer } from "./season-pagination.js";
 import { releaseKey } from "./saved-titles.js";
 import {
   handleSeriesToggle, populateImport, refreshImport, refreshSearchImports,
@@ -11,6 +11,7 @@ import { anilistQuarters, byId, cloneTemplate, main, matchesTitle, meta, options
 let seasonalResults = [];
 let seasonalRequest;
 const seasonPages = new Map();
+const seasonRequests = new SeasonRequestBuffer();
 const maxCachedPages = 24;
 let selectedSeason;
 let seasonalError = "";
@@ -81,7 +82,7 @@ export function explore({ restoringSeasonPage = false } = {}) {
   byId("seasonal-loading").hidden = !loading;
   byId("search-loading-text").textContent = isSeasonal ? "正在載入季度動畫…" : "正在搜尋動畫…";
   byId("search-empty").textContent = (isSeasonal ? seasonalError : bangumiError) || "找不到符合條件的動畫。";
-  if (loading) {
+  if (loading || !showResults) {
     byId("search-results").replaceChildren();
     byId("search-count").textContent = "";
     byId("search-empty").hidden = true;
@@ -130,11 +131,29 @@ export function explore({ restoringSeasonPage = false } = {}) {
   byId("search-empty").hidden = results.length > 0;
 }
 
-export function findSeasons(show, navigate, render, isExplorePage) {
+function resetTitleResults() {
   bangumiRequest?.abort();
   bangumiRequest = undefined;
   bangumiResults = null;
   bangumiError = "";
+  librarySeriesResult = undefined;
+}
+
+export function clearSearch() {
+  if (search.mode === "search_season") {
+    resetSeasonResults();
+    const fields = byId("season-form").elements;
+    fields.year.value = "";
+    fields.quarter.value = "";
+  } else {
+    resetTitleResults();
+    search.title = search.seriesId = "";
+    byId("search-form").elements.title.value = "";
+  }
+}
+
+export function findSeasons(show, navigate, render, isExplorePage) {
+  resetTitleResults();
   const source = catalog.find(entry => entry.id === show.id);
   const season = show.seasons.find(entry => /^\d+$/.test(entry.id));
   librarySeriesResult = season ? {
@@ -167,16 +186,23 @@ export function setSeasonFields({ currentQuarter = false } = {}) {
   fields.quarter.innerHTML = options(["冬", "春", "夏", "秋"], currentQuarter ? defaultQuarter() : "", "全年");
 }
 
-export async function getSeasonalAnime(year, quarter, render, isExplorePage) {
+function resetSeasonResults() {
   seasonalRequest?.abort();
+  seasonalRequest = undefined;
   countRequest?.abort();
   countRequest = undefined;
   seasonTotal = undefined;
-  selectedSeason = { year, quarter };
+  selectedSeason = undefined;
+  seasonPaginationMessage = "";
   seasonalResults = [];
   seasonPage = 0;
   hasNextSeasonPage = false;
   seasonalError = "";
+}
+
+export async function getSeasonalAnime(year, quarter, render, isExplorePage) {
+  resetSeasonResults();
+  selectedSeason = { year, quarter };
   await loadSeasonPage(1, render, isExplorePage);
 }
 
@@ -199,6 +225,14 @@ function rememberTotal(key, total) {
   pageCounts.set(key, { total, expires: Date.now() + cacheLifetime });
 }
 
+function fetchSeasonPage(params, signal) {
+  return seasonRequests.page(async () => {
+    const response = await fetch(`/lookup/seasonal_anime?${params}`, { signal });
+    if (!response.ok) throw new Error(`取得季度動畫失敗 (${response.status})`);
+    return response.json();
+  });
+}
+
 async function countSeasonPages(isExplorePage) {
   const params = seasonParams();
   const key = params.toString();
@@ -212,10 +246,9 @@ async function countSeasonPages(isExplorePage) {
   params.set("ids_only", "true");
   try {
     const total = await findLastPage(async page => {
+      await seasonRequests.waitForProbe(request.signal);
       params.set("page", page);
-      const response = await fetch(`/lookup/seasonal_anime?${params}`, { signal: request.signal });
-      if (!response.ok) throw new Error("無法取得總頁數");
-      return response.json();
+      return fetchSeasonPage(params, request.signal);
     });
     if (!request.signal.aborted && total > seasonPage) rememberTotal(key, total);
   } catch {
@@ -304,9 +337,7 @@ async function loadSeasonPage(page, render, isExplorePage) {
     if (!entry) {
       if (changingPage) updateSeasonPagination(true);
       else render();
-      const response = await fetch(`/lookup/seasonal_anime?${pageKey}`, { signal: request.signal });
-      if (!response.ok) throw new Error(`取得季度動畫失敗 (${response.status})`);
-      const { media, hasNextPage } = await response.json();
+      const { media, hasNextPage } = await fetchSeasonPage(pageKey, request.signal);
       if (seasonalRequest !== request) return;
       if (changingPage && !media.length) {
         pageCounts.delete(key);
@@ -430,5 +461,5 @@ const searchResults = byId("search-results");
 preserveTitleSelection(searchResults, '[data-layout="list"] .search-card > summary');
 
 searchResults.addEventListener("toggle", event => {
-  handleSeriesToggle(event, bangumiResults, seasonalResults);
+  handleSeriesToggle(event, bangumiResults, seasonalResults, search.mode === "search_season" ? seasonRequests : null);
 }, true);

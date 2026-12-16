@@ -24,7 +24,7 @@ function updateArrows(track) {
 }
 
 export function centerTimeline(card) {
-  if (!card.isConnected || !card.open || !inPosterGrid(card)) return;
+  if (!card.isConnected || !card.open) return;
   centerTrack(card.querySelector("[data-timeline]"));
 }
 
@@ -48,7 +48,7 @@ export function setupTimeline(results) {
     }
   });
   results.addEventListener("wheel", event => {
-    if (results.dataset.layout !== "grid" || event.ctrlKey || event.shiftKey) return;
+    if (event.ctrlKey || event.shiftKey) return;
     const track = event.target.closest("[data-timeline]");
     if (!track || track.scrollWidth <= track.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
     // Preserve native horizontal trackpad gestures. Convert vertical wheel units to pixels.
@@ -59,7 +59,7 @@ export function setupTimeline(results) {
     track.scrollLeft += event.deltaY * unit;
   }, { passive: false });
   results.addEventListener("scroll", event => {
-    if (event.target.matches("[data-timeline]") && results.dataset.layout === "grid") updateArrows(event.target);
+    if (event.target.matches("[data-timeline]")) updateArrows(event.target);
   }, true);
 }
 
@@ -132,8 +132,7 @@ export function setupSearchGrid() {
   });
   setupTimeline(results);
   window.addEventListener("resize", () => {
-    const card = results.querySelector(".search-card[open]");
-    if (card) centerTimeline(card);
+    results.querySelectorAll(".search-card[open]").forEach(centerTimeline);
   });
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape" || results.dataset.layout !== "grid") return;

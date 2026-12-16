@@ -18,11 +18,18 @@ const typeTones = {
 const achievementTitles = ["陌生人", "動畫小手", "動畫好手", "動畫高手", "入門宅宅", "高級宅宅", "走火入魔", "尊榮宅宅", "至尊宅宅", "禁咒宅宅", "你宅斃了"];
 export const catalog = [];
 export let library = [];
-export const filter = { title: "", year: "", finishedYear: "", quarter: "", type: "", rating: "", status: statusLabels.plan };
+const emptyFilters = { title: "", year: "", finishedYear: "", quarter: "", type: "", rating: "" };
+export const filter = { ...emptyFilters, status: statusLabels.plan };
+let initialStatusPending = true;
+
+export function clearLibraryFilters() {
+  applyLibraryFilter({ ...emptyFilters, status: "全部" });
+}
 const expandedShows = new Set();
 const initialMatches = new Map();
 
 export function applyLibraryFilter(values = {}) {
+  if (values.status !== undefined) initialStatusPending = false;
   Object.assign(filter, values);
   initialMatches.clear();
   closeLibraryDrawer();
@@ -127,6 +134,12 @@ export async function loadLibrary() {
     else show.seasons.push(...existing.seasons.filter(season => !show.seasons.some(row => row.id === season.id)));
   }
   library = [...shows.values()];
+  if (initialStatusPending) {
+    const available = new Set(seasons.map(row => row.status));
+    const status = available.has("watching") ? statusLabels.watching
+      : available.has("next") ? statusLabels.next : statusLabels.plan;
+    applyLibraryFilter({ status });
+  }
 }
 
 function compareReleaseSeasons(a, b) {
@@ -442,12 +455,14 @@ export function updateLibrarySummary() {
     else expandedShows.delete(group.dataset.showId);
   });
   const seasons = library.flatMap(show => show.seasons);
-  const finished = seasons.filter(season => season.status === "已看完").length;
+  const isFinished = season => season.status === statusLabels.finished;
+  const finished = seasons.filter(isFinished).length;
+  const finishedShows = library.filter(show => show.seasons.some(isFinished)).length;
   const watched = seasons.reduce((count, season) => count + watchedCount(season), 0);
   const rank = Math.min(Math.floor(finished / 10), achievementTitles.length - 1);
-  document.querySelector("#achievement").textContent = finished >= 500 ? "轉生者" : achievementTitles[rank];
-  document.querySelector("#achievement-seasons").textContent = `已看完 ${finished} 季`;
-  document.querySelector("#achievement-episodes").textContent = `累計觀看 ${watched} 集`;
+  const title = finished >= 500 ? "轉生者" : achievementTitles[rank];
+  document.querySelector("#achievement").textContent = `${title}，`;
+  document.querySelector("#achievement-summary").textContent = `已看完${finishedShows}部動畫，共${finished}季，${watched}集。`;
 }
 
 function updateWatchDates(season, logs = season.logs) {

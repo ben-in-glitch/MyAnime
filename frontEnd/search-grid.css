@@ -36,7 +36,29 @@
 [data-import-target] select { min-width: 0; border-radius: 8px; }
 .preview-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
 [data-layout="list"] .grid-only, [data-layout="grid"] .list-only { display: none; }
-[data-layout="list"] .search-match { grid-row: 1; }
+[data-layout="list"] .search-import {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px 14px 12px;
+}
+[data-layout="list"] .preview-heading-copy {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+[data-layout="list"] .preview-heading h2 { font-size: 1rem; }
+[data-layout="list"] .search-import:has([data-scroll]:enabled) .preview-heading {
+  padding-right: 86px;
+  min-height: 36px;
+  align-items: center;
+}
+[data-layout="list"] [data-import-hint] { display: none; }
+[data-layout="list"] .preview-body { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+[data-layout="list"] .timeline-tools { position: absolute; top: 10px; right: 14px; }
+[data-layout="list"] .timeline-tools:not(:has(button:enabled)) { display: none; }
+[data-layout="list"] .series-seasons[data-timeline] { padding-block: 5px; }
 
 /* The open details element occupies exactly the same grid cell as a closed one. */
 #search-results[data-layout="grid"], #library-results[data-layout="grid"] #library-groups {
@@ -102,9 +124,8 @@
 }
 [data-layout="grid"] .search-summary .search-card-status { position: absolute; top: 8px; left: 8px; }
 [data-layout="grid"] [data-saved-badge]::before { content: "✓"; margin-right: 4px; }
-[data-layout="grid"] .search-summary .group-chevron,
-[data-layout="grid"] [data-import-meta] { display: none; }
-[data-layout="grid"] .search-card-copy strong {
+[data-layout="grid"] .search-summary .group-chevron { display: none; }
+:is([data-layout="grid"], [data-timeline]) .search-card-copy strong {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -120,16 +141,16 @@
   color: var(--muted);
   font-size: .78rem;
 }
-[data-layout="grid"] [data-cover] { display: block; width: 100%; aspect-ratio: 2 / 3; }
-[data-layout="grid"] .cover {
+:is([data-layout="grid"], [data-timeline]) [data-cover] { display: block; width: 100%; aspect-ratio: 2 / 3; }
+:is([data-layout="grid"], [data-timeline]) .cover {
   width: 100%;
   height: 100%;
   object-fit: cover;
   border-radius: 0;
 }
 [data-layout="grid"] .search-summary:has([data-saved-badge]:not([hidden])) .cover,
-[data-layout="grid"] .search-season:has(input:disabled) .cover { filter: saturate(.62); }
-[data-layout="grid"] .search-card .chip {
+[data-timeline] .search-season:has(input:disabled) .cover { filter: saturate(.62); }
+[data-layout="grid"] .search-card .chip, [data-timeline] .chip {
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 2px 7px;
@@ -139,8 +160,8 @@
 }
 
 /* Only the form is fixed. The document and the drawer scroll independently. */
+.search-import { --timeline-gap: 12px; }
 [data-layout="grid"] .search-import {
-  --timeline-gap: 12px;
   position: fixed;
   inset: 0 0 0 auto;
   z-index: 5;
@@ -196,7 +217,7 @@
 body:has([data-layout="grid"] .search-card[open]) .toast { z-index: 6; bottom: 86px; pointer-events: none; }
 
 /* The timeline follows the order returned by the series lookup. */
-[data-layout="grid"] .series-seasons:not(:empty) {
+.series-seasons[data-timeline]:not(:empty) {
   position: relative;
   display: flex;
   gap: var(--timeline-gap);
@@ -206,7 +227,7 @@ body:has([data-layout="grid"] .search-card[open]) .toast { z-index: 6; bottom: 8
   scrollbar-color: var(--line-strong) transparent;
   overscroll-behavior-x: contain;
 }
-[data-layout="grid"] .search-season {
+[data-timeline] .search-season {
   position: relative;
   flex: 0 0 116px;
   display: flex;
@@ -242,18 +263,18 @@ body:has([data-layout="grid"] .search-card[open]) .toast { z-index: 6; bottom: 8
   box-sizing: border-box;
   border-radius: 50%;
 }
-[data-layout="grid"] .search-season .cover { border-radius: 7px; }
-[data-layout="grid"] .search-season .search-card-copy { font-size: .85rem; padding: 0 2px; }
-[data-layout="grid"] .search-season .search-card-status {
+[data-timeline] .search-season .cover { border-radius: 7px; }
+[data-timeline] .search-season .search-card-copy { font-size: .85rem; padding: 0 2px; }
+[data-timeline] .search-season .search-card-status {
   flex-direction: row-reverse;
   justify-content: space-between;
   min-height: 24px;
   gap: 2px;
 }
-[data-layout="grid"] .search-season input { width: 17px; height: 17px; accent-color: var(--berry); }
-[data-layout="grid"] .search-season:has(input:disabled) { border-color: var(--line); color: var(--muted); }
-[data-layout="grid"] .search-season:has(input:disabled) input { display: none; }
-[data-layout="grid"] .search-season:is(:has(input:checked), button[aria-current="true"]) {
+[data-timeline] .search-season input { width: 17px; height: 17px; accent-color: var(--berry); }
+[data-timeline] .search-season:has(input:disabled) { border-color: var(--line); color: var(--muted); }
+[data-timeline] .search-season:has(input:disabled) input { display: none; }
+[data-timeline] .search-season:is(:has(input:checked), button[aria-current="true"]) {
   border-color: var(--berry);
   box-shadow: 0 0 0 1px var(--berry);
   background: #fdeef5;
@@ -268,8 +289,8 @@ body:has([data-layout="grid"] .search-card[open]) .toast { z-index: 6; bottom: 8
     border-color: #d69ab8;
     box-shadow: 0 8px 22px rgb(161 47 99 / 16%);
   }
-  [data-layout="grid"] .search-season:has(input:enabled):hover strong { text-decoration: underline; }
-  [data-layout="grid"] .search-season:has(input:enabled):hover { box-shadow: var(--shadow-md); }
+  [data-timeline] .search-season:has(input:enabled):hover strong { text-decoration: underline; }
+  [data-timeline] .search-season:has(input:enabled):hover { box-shadow: var(--shadow-md); }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   [data-layout="grid"] .search-card > .search-summary {
@@ -301,6 +322,8 @@ body:has([data-layout="grid"] .search-card[open]) .toast { z-index: 6; bottom: 8
   [data-layout="grid"] .search-import-actions { padding: 10px 14px max(10px, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 480px) {
+  [data-layout="list"] .preview-heading-copy { column-gap: 8px; }
+  [data-layout="list"] [data-import-count] { font-size: .8rem; }
   #search-results[data-layout="grid"], #library-results[data-layout="grid"] #library-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .results-toolbar .meta { order: 3; flex-basis: 100%; }
 }

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyAnime|Dashboard</title>
-<link rel="stylesheet" href="./main.css?v=layout-19">
-<link rel="stylesheet" href="./search-grid.css?v=library-view-10">
+<link rel="stylesheet" href="./main.css?v=layout-20">
+<link rel="stylesheet" href="./search-grid.css?v=compact-timeline-2">
 <link rel="stylesheet" href="./library-grid.css?v=season-scores-2">
 </head>
 <body>
@@ -20,9 +20,7 @@
 </header>
 <div>
   <div class="shell achievement" aria-label="我的觀看成就" aria-live="polite">
-    <strong id="achievement"></strong>
-    <span id="achievement-seasons"></span>
-    <span id="achievement-episodes"></span>
+    <strong id="achievement"></strong><span id="achievement-summary"></span>
   </div>
   <main id="main">
     <section data-view="explore" hidden>
@@ -34,13 +32,19 @@
         </div>
         <form id="search-form" class="filters spaced">
           <label class="grow">作品名稱<input name="title" required placeholder="輸入中文、日文或英文片名"></label>
-          <button class="primary">搜尋動畫</button>
+          <div class="actions">
+            <button class="primary">搜尋動畫</button>
+            <button type="button" data-action="clear-search">清除</button>
+          </div>
         </form>
         <form id="season-form" class="filters spaced" hidden>
           <label>播出年份<input name="year" type="number" min="1" max="9998" required></label>
           <label>播出季度<select name="quarter"></select></label>
-          <button class="primary">查詢</button>
-          <button type="button" data-action="current-season">回到當季</button>
+          <div class="actions">
+            <button class="primary">查詢</button>
+            <button type="button" data-action="current-season">回到當季</button>
+            <button type="button" data-action="clear-search">清除</button>
+          </div>
         </form>
       </section>
       <p id="search-hint" class="shell section panel empty">輸入片名搜尋動畫。</p>
@@ -80,7 +84,10 @@
           <label>季度<select name="quarter"></select></label>
           <label>類型<select name="type"></select></label>
           <label>個人評分<select name="rating"></select></label>
-          <button>篩選</button>
+          <div class="actions">
+            <button>篩選</button>
+            <button type="button" data-action="clear-filters">清除</button>
+          </div>
         </form>
       </section>
       <section class="shell section stack" id="library-results" data-layout="grid">
@@ -182,8 +189,8 @@
         <button type="button" class="grid-only drawer-close" aria-label="關閉系列作品" data-action="close-preview">×</button>
       </div>
       <div class="preview-body">
-        <div class="grid-only timeline-tools">
-          <h3>系列作品</h3>
+        <div class="timeline-tools">
+          <h3 class="grid-only">系列作品</h3>
           <button type="button" data-scroll="-1" aria-label="向左捲動時間軸" disabled>‹</button>
           <button type="button" data-scroll="1" aria-label="向右捲動時間軸" disabled>›</button>
         </div>
@@ -204,7 +211,7 @@
         </details>
       </div>
       <div class="actions search-import-actions">
-        <span class="grid-only" data-selected-count role="status"></span>
+        <span data-selected-count role="status"></span>
         <button type="button" class="list-only" data-action="close-preview">收合</button>
         <button class="primary" data-import-button>加入清單</button>
       </div>
@@ -213,12 +220,11 @@
 </template>
 <template id="import-row">
   <label class="search-season">
-    <span class="grid-only timeline-date"></span>
+    <span class="timeline-date"></span>
     <span data-cover></span>
     <span class="search-card-copy">
       <strong></strong>
-      <span class="grid-only timeline-meta"></span>
-      <span class="meta" data-import-meta></span>
+      <span class="timeline-meta"></span>
     </span>
     <span class="search-card-status">
       <span class="chip" hidden></span>

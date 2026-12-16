@@ -1,6 +1,6 @@
-import { applyLibraryFilter, handleLibraryAction, handleLibraryChange, libraryView, loadLibrary, updateLibraryFilterColors, updateLibrarySummary } from "./library.js";
+import { applyLibraryFilter, clearLibraryFilters, handleLibraryAction, handleLibraryChange, libraryView, loadLibrary, updateLibraryFilterColors, updateLibrarySummary } from "./library.js";
 import {
-  explore, findSeasons, getSeasonalAnime, changeSeasonPage, search,
+  clearSearch, explore, findSeasons, getSeasonalAnime, changeSeasonPage, search,
   searchExternalAnime, setSeasonFields,
 } from "./search.js";
 import { importSelectedSeasons, refreshSearchImports, updateImportButton } from "./series-preview.js";
@@ -55,6 +55,13 @@ document.addEventListener("click", event => {
   if (!kind) return;
 
   switch (kind) {
+    case "clear-search":
+    case "clear-filters":
+      if (kind === "clear-filters") clearLibraryFilters();
+      else clearSearch();
+      render();
+      button.form.querySelector("input").focus({ preventScroll: true });
+      break;
     case "search-mode":
       search.mode = id;
       render();

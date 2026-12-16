@@ -52,7 +52,7 @@ header nav button { border-radius: 999px; }
   font-weight: 800;
 }
 .mark { display: grid; place-items: center; width: 32px; height: 32px; background: var(--berry); color: white; border-radius: 10px; }
-.achievement { padding: .85rem 0; display: flex; flex-wrap: wrap; gap: .35rem 1rem; color: var(--muted); font-size: .875rem; }
+.achievement { padding: .85rem 0; color: var(--muted); font-size: .875rem; }
 .achievement strong { color: var(--berry); }
 main { padding: 1.4rem 0 3rem; }
 h1, h2, h3, p { margin: 0; }

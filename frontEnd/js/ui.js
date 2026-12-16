@@ -74,7 +74,7 @@ main.addEventListener("pointerover", event => {
 
   hoveredCover = thumbnail;
   coverPreview.hidden = true;
-  coverPreview.classList.toggle("poster-preview", Boolean(thumbnail.closest('[data-layout="grid"]')));
+  coverPreview.classList.toggle("poster-preview", Boolean(thumbnail.closest("[data-timeline]")));
   coverPreview.src = thumbnail.dataset.previewSrc;
   if (coverPreview.complete) showCoverPreview();
 });

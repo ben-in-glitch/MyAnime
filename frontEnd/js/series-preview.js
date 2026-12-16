@@ -1,6 +1,6 @@
 import { applyLibraryFilter, catalog, inLibrary, library, loadSavedAniListIds, savedAnimeId, tracked } from "./library.js";
 import { fetchAniListMatch, fetchChineseTitleStages } from "./title-api.js";
-import { anilistQuarters, byId, cloneTemplate, meta, notify, setCover } from "./ui.js";
+import { anilistQuarters, byId, cloneTemplate, notify, setCover } from "./ui.js";
 import { centerTimeline, inPosterGrid, updateSeriesHeading } from "./search-grid.js";
 import { importTargetIds, releaseKey, uniqueSavedReleases } from "./saved-titles.js";
 
@@ -85,7 +85,6 @@ export function populateImport(card, show) {
       [season.type, season.total ? `${season.total} 集` : "集數未定"].filter(Boolean).join(" · ");
     setCover(row.querySelector("[data-cover]"), null, `${show.title} ${season.title}`);
     setImportTitles(row, season);
-    row.querySelector("[data-import-meta]").innerHTML = meta(season);
     return row;
   });
   form.querySelector("[data-import-seasons]").replaceChildren(...rows);
@@ -269,9 +268,13 @@ function showAniListMatch(card, match, alternatives) {
   card.querySelector("[data-import-hint]").hidden = !match;
 }
 
-async function openSeriesPreview(card, rows, bangumiResults, seasonalResults) {
+async function openSeriesPreview(card, rows, bangumiResults, seasonalResults, seasonRequests) {
   try {
     if (!card.isConnected || !card.open) return;
+    if (seasonRequests) {
+      rows.textContent = "等待分頁查詢與緩衝，稍後自動載入系列…";
+      if (!await seasonRequests.waitForSeries(() => card.isConnected && card.open)) return;
+    }
 
     const anime = card.dataset.bangumiId && bangumiResults?.find(item => String(item.id) === card.dataset.bangumiId);
     if (card.dataset.bangumiId && !card.dataset.anilistId) {
@@ -303,7 +306,7 @@ async function openSeriesPreview(card, rows, bangumiResults, seasonalResults) {
   }
 }
 
-export function handleSeriesToggle(event, bangumiResults, seasonalResults) {
+export function handleSeriesToggle(event, bangumiResults, seasonalResults, seasonRequests) {
   const card = event.target;
   if (!card.matches(".search-card") || !card.open) return;
   updateSeriesHeading(card);
@@ -317,8 +320,8 @@ export function handleSeriesToggle(event, bangumiResults, seasonalResults) {
       updateImportButton(form);
     }
     card.querySelector(".preview-body").scrollTop = 0;
-    centerTimeline(card);
   }
+  centerTimeline(card);
 
   if (card.matches("[data-anilist-id], [data-bangumi-id]")) {
     if (card.dataset.seriesState) return;
@@ -327,7 +330,7 @@ export function handleSeriesToggle(event, bangumiResults, seasonalResults) {
     const rows = card.querySelector("[data-import-seasons]");
     rows.setAttribute("role", "status");
     rows.textContent = "等待查詢…";
-    const preview = () => openSeriesPreview(card, rows, bangumiResults, seasonalResults);
+    const preview = () => openSeriesPreview(card, rows, bangumiResults, seasonalResults, seasonRequests);
     // Each result owns its own form. A slow lookup must not block a newly opened drawer.
     if (grid) preview();
     else seriesPreviewQueue = seriesPreviewQueue.then(preview);
