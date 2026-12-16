@@ -199,7 +199,7 @@ function seriesStats(seasons) {
   const finished = seasons.filter(season => season.status === statusLabels.finished);
   const dropped = seasons.filter(season => season.status === statusLabels.quit);
   const unfinished = seasons.filter(season => season.status !== statusLabels.finished && season.status !== statusLabels.quit);
-  const average = averageRating(seasons) ?? "尚未評分";
+  const average = averageRating(seasons)?.toFixed(1) ?? "尚未評分";
   return [
     ["總計", `${seasonCounts(seasons)} · 平均分數 (${average})`],
     ["已看完", seasonCounts(finished)],
@@ -258,8 +258,13 @@ function matchesSeason(season, status) {
   return (status === "全部" || season.status === status) &&
     (!year || (finished ? season.lastWatchDate?.slice(0, 4) : String(season.year)) === year) &&
     (!filter.quarter || season.quarter === filter.quarter) &&
-    (!filter.type || season.type === filter.type) &&
-    (!filter.rating || String(season.rating) === filter.rating);
+    (!filter.type || season.type === filter.type);
+}
+
+function matchesSeriesRating(show) {
+  if (filter.rating === "") return true;
+  const average = averageRating(show.seasons);
+  return average !== null && Math.round(average) === Number(filter.rating);
 }
 
 export function libraryView() {
@@ -273,9 +278,12 @@ export function libraryView() {
   }
   const year = filteringFinished ? filter.finishedYear : filter.year;
   const hasSeasonFilters = Boolean(year || filter.quarter || filter.type || filter.rating || filter.status !== "全部");
-  const candidates = library.filter(show => matchesTitle(show, filter.title));
-  const visibleShows = candidates.flatMap(show => {
-    const matches = show.seasons.filter(season => matchesSeason(season, filter.status));
+  const candidates = library.filter(show => matchesTitle(show, filter.title) && matchesSeriesRating(show));
+  const matchingShows = new Set(candidates);
+  const visibleShows = library.flatMap(show => {
+    const matchesRating = matchingShows.has(show);
+    if (!matchesRating && !initialMatches.has(show.id)) return [];
+    const matches = matchesRating ? show.seasons.filter(season => matchesSeason(season, filter.status)) : [];
     // Keep the series in place while its seasons are edited under the same filter.
     let initial = initialMatches.get(show.id);
     if (initial && !show.seasons.some(season => initial.statuses.has(season.id))) {
