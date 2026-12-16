@@ -4,6 +4,9 @@ from fastapi import HTTPException
 from .model import NULLABLE_SEASON_FIELDS
 
 
+MAX_SEASON_TITLE_LENGTH = 500
+
+
 def clean_text(value):
     return None if value is None else str(value).strip()
 
@@ -38,7 +41,7 @@ def validate_input(**kwargs):
         if kwargs["title_en"] and len(kwargs["title_en"]) > 100:
             raise HTTPException(status_code=400,detail="Too long title")
     if "season_title" in kwargs:
-        if kwargs["season_title"] and len(kwargs["season_title"]) > 50:
+        if kwargs["season_title"] and len(kwargs["season_title"]) > MAX_SEASON_TITLE_LENGTH:
             raise HTTPException(status_code=400,detail="Too long title")
     for field in ("season_title_jp", "season_title_en"):
         if kwargs.get(field) and len(kwargs[field]) > 100:

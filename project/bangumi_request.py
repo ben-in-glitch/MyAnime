@@ -53,18 +53,34 @@ def bangumi_search_anime(
             f"<{end_year:04d}-{end_month:02d}-01",
         ]
 
-    response = requests.post(
-        f"{URL}/v0/search/subjects",
-        params={"limit": limit},
-        json=payload,
-        headers=HEADERS,
-        timeout=10
-    )
-
-    response.raise_for_status()
     from opencc import OpenCC
     cc = OpenCC("s2twp")
-    results = response.json().get("data") or []
+    search_keywords = [keyword]
+    has_kana = any(
+        "\u3040" <= character <= "\u30ff"
+        or "\u31f0" <= character <= "\u31ff"
+        for character in keyword
+    )
+    if not has_kana:
+        simplified = OpenCC("t2s").convert(keyword)
+        if simplified != keyword:
+            search_keywords = [simplified, keyword]
+
+    results_by_id = {}
+    for search_keyword in search_keywords:
+        query_payload = {**payload, "keyword": search_keyword}
+        response = requests.post(
+            f"{URL}/v0/search/subjects",
+            params={"limit": limit},
+            json=query_payload,
+            headers=HEADERS,
+            timeout=10,
+        )
+        response.raise_for_status()
+        for anime in response.json().get("data") or []:
+            results_by_id.setdefault(anime["id"], anime)
+
+    results = list(results_by_id.values())
     for anime in results:
         if anime.get("name_cn"):
             anime["name_cn"] = cc.convert(anime["name_cn"])

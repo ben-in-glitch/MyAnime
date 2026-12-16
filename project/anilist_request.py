@@ -127,11 +127,8 @@ def search_anime(title):
     """
     variables = {"search": title}
     response = requests.post(URL, json={"query": query, "variables": variables}, timeout=15)
-    if response.status_code == 200:
-        return response.json()["data"]["Page"]["media"] 
-    
-    else:
-        raise Exception(f"Query failed with status code {response.status_code}: {response.text}")
+    response.raise_for_status()
+    return response.json()["data"]["Page"]["media"]
 
 def search_anime_by_id(anilist_id, *, include_chinese=True):
     query = """

@@ -54,32 +54,14 @@ function createSearchCard(anime, isSeasonal) {
   return card;
 }
 
-async function refreshSavedResults(results, isSeasonal) {
-  let savedCount;
+async function refreshSavedResults() {
   try {
-    savedCount = await loadSavedAniListIds();
+    await loadSavedAniListIds();
   } catch {
     return;
   }
   const cards = byId("search-results").querySelectorAll(".search-card");
   cards.forEach(refreshImport);
-  if (isSeasonal || !savedCount) return;
-
-  for (const card of cards) {
-    if (!card.isConnected) continue;
-    const anime = results.find(item => String(item.id) === card.dataset.bangumiId);
-    if (!anime || card.dataset.resultId) continue;
-    try {
-      await matchBangumiAnime(anime);
-      const id = matchedAniListIds.get(card.dataset.bangumiId);
-      if (card.isConnected && id) {
-        card.dataset.resultId = id;
-        refreshImport(card);
-      }
-    } catch {
-      // Opening the card can retry a failed match.
-    }
-  }
 }
 
 export function explore() {
@@ -124,7 +106,7 @@ export function explore() {
       .map(anime => createSearchCard(anime, isSeasonal));
 
     byId("search-results").replaceChildren(...cards);
-    refreshSavedResults(isSeasonal ? seasonalResults : bangumiResults, isSeasonal);
+    refreshSavedResults();
     if (isSeasonal && selectedSeason) updateSeasonCount();
     else byId("search-count").textContent = `${cards.length} 個項目`;
     byId("search-empty").hidden = cards.length > 0;
