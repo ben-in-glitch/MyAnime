@@ -14,7 +14,7 @@ env/
 
 start_api.bat
 myanime.db
-
+*.db
 .idea/
 .vscode/
 
