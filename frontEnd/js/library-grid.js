@@ -64,7 +64,7 @@ export function averageRating(seasons) {
   const rated = seasons.filter(hasRating);
   if (!rated.length) return null;
   const total = rated.reduce((sum, season) => sum + Number(season.rating), 0);
-  return (total / rated.length).toFixed(1);
+  return total / rated.length;
 }
 
 export function libraryPoster(show, season, code, pending, loadSeasonLogs) {
@@ -90,9 +90,9 @@ export function libraryPoster(show, season, code, pending, loadSeasonLogs) {
   const subtitleName = name.startsWith(show.title) ? name.slice(show.title.length).trim() : name;
   subtitle.textContent = [subtitleName, date, `共 ${show.seasons.length} 部`].filter(Boolean).join(" · ");
   setState(poster, season, code);
-  const average = averageRating(show.seasons);
-  rating.hidden = average === null;
-  if (average !== null) {
+  const average = averageRating(show.seasons)?.toFixed(1);
+  rating.hidden = average === undefined;
+  if (average !== undefined) {
     rating.textContent = `★ ${average}`;
     rating.title = `系列平均評分 ${average}`;
   }
