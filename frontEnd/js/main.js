@@ -1,10 +1,12 @@
-import { filter, handleLibraryAction, handleLibraryChange, libraryView, loadLibrary, updateLibraryFilterColors, updateLibrarySummary } from "./library.js";
+import { applyLibraryFilter, clearLibraryFilters, handleLibraryAction, handleLibraryChange, libraryView, loadLibrary, updateLibraryFilterColors, updateLibrarySummary } from "./library.js";
 import {
-  explore, findSeasons, getSeasonalAnime, loadMoreSeasonalAnime, search,
-  searchExternalAnime, setCurrentSeasonFields,
+  clearSearch, explore, findSeasons, getSeasonalAnime, changeSeasonPage, search,
+  searchExternalAnime, setSeasonFields,
 } from "./search.js";
-import { importSelectedSeasons, updateImportButton } from "./series-preview.js";
+import { importSelectedSeasons, refreshSearchImports, updateImportButton } from "./series-preview.js";
 import { byId, hideCoverPreview, main, notify } from "./ui.js";
+import { setupSearchGrid } from "./search-grid.js";
+import { setupLibraryGrid } from "./library-grid.js";
 
 let page = "library";
 const isExplorePage = () => page === "explore";
@@ -16,12 +18,13 @@ function scrollToTop(behavior = "auto") {
 }
 
 function navigate(next) {
+  if (page === "library") applyLibraryFilter();
   page = next;
   render();
   scrollToTop();
 }
 
-function render() {
+function render(options) {
   hideCoverPreview();
   updateLibrarySummary();
   document.querySelectorAll("nav button").forEach(button => {
@@ -33,7 +36,7 @@ function render() {
     view.hidden = view.dataset.view !== page;
   });
   const renderView = { explore, library: libraryView }[page];
-  renderView();
+  renderView(options);
 }
 
 document.addEventListener("click", event => {
@@ -52,15 +55,22 @@ document.addEventListener("click", event => {
   if (!kind) return;
 
   switch (kind) {
+    case "clear-search":
+    case "clear-filters":
+      if (kind === "clear-filters") clearLibraryFilters();
+      else clearSearch();
+      render();
+      button.form.querySelector("input").focus({ preventScroll: true });
+      break;
     case "search-mode":
       search.mode = id;
       render();
       break;
     case "current-season":
-      setCurrentSeasonFields();
+      setSeasonFields({ currentQuarter: true });
       break;
-    case "load-more-season":
-      loadMoreSeasonalAnime(render, isExplorePage);
+    case "season-page":
+      changeSeasonPage(Number(id), render, isExplorePage);
       break;
     case "back-to-top":
       scrollToTop(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
@@ -68,7 +78,7 @@ document.addEventListener("click", event => {
     case "close-preview": {
       const card = button.closest("details");
       card.open = false;
-      card.querySelector("summary").focus();
+      card.querySelector("summary").focus({ preventScroll: true });
       break;
     }
     default:
@@ -96,7 +106,7 @@ main.addEventListener("submit", event => {
   } else if (event.target.id === "season-form") {
     getSeasonalAnime(data.get("year"), data.get("quarter"), render, isExplorePage);
   } else if (event.target.id === "filter-form") {
-    Object.assign(filter, Object.fromEntries(data));
+    applyLibraryFilter(Object.fromEntries(data));
     render();
   } else if (event.target.matches("[data-import-form]")) {
     importSelectedSeasons(event.target, data);
@@ -123,9 +133,14 @@ function updateBackToTop() {
 
 window.addEventListener("scroll", updateBackToTop, { passive: true });
 updateBackToTop();
-setCurrentSeasonFields();
+setupSearchGrid();
+setupLibraryGrid();
+setSeasonFields();
 render();
 loadLibrary().then(() => {
   if (page === "library") render();
-  else updateLibrarySummary();
+  else {
+    updateLibrarySummary();
+    refreshSearchImports();
+  }
 }).catch(error => notify(error.message));

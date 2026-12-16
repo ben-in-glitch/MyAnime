@@ -230,9 +230,13 @@ def count(anime_id:int, season_status_id:int = None):
             "watched_episodes": res}
 
 @app.get("/lookup/seasonal_anime")
-def lookup_seasonal_anime(year: int, season: str, page: Annotated[int | None, Query(ge=1)] = None):
+def lookup_seasonal_anime(
+    year: int, season: str | None = None,
+    page: Annotated[int | None, Query(ge=1)] = None,
+    ids_only: bool = False,
+):
     try:
-        return project.anilist_request.seasonal_anime(year, season, page)
+        return project.anilist_request.seasonal_anime(year, season, page, ids_only=ids_only)
     except (RequestException, ValueError, KeyError) as error:
         raise HTTPException(status_code=502, detail="Unable to load AniList season") from error
 

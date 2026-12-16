@@ -32,7 +32,7 @@ def anime_artwork(anilist_ids):
     return payload["data"]["Page"]["media"]
 
 
-def seasonal_anime(year, season, page=None):
+def seasonal_anime(year, season=None, page=None, *, ids_only=False):
     query = """
     query ($year: Int, $season: MediaSeason, $page: Int!) {
       Page(page: $page, perPage: 50) {
@@ -44,6 +44,12 @@ def seasonal_anime(year, season, page=None):
           countryOfOrigin_not_in: ["CN"]
         ) {
           id
+          __DETAIL_FIELDS__
+        }
+      }
+    }
+    """
+    details = """
           title {
             romaji
             english
@@ -71,11 +77,11 @@ def seasonal_anime(year, season, page=None):
                 }
             }
           }
-        }
-      }
-    }
     """
-    variables = {"year": year, "season": season, "page": page if page is not None else 1}
+    query = query.replace("__DETAIL_FIELDS__", "" if ids_only else details)
+    variables = {"year": year, "page": page if page is not None else 1}
+    if season:
+        variables["season"] = season
     response = requests.post(URL, json={"query": query, "variables": variables}, timeout=15)
     response.raise_for_status()
     payload = response.json()

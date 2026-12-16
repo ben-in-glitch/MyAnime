@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from .model import NULLABLE_SEASON_FIELDS
 
 
-MAX_SEASON_TITLE_LENGTH = 500
+MAX_TITLE_LENGTH = 500
 
 
 def clean_text(value):
@@ -29,23 +29,14 @@ def parse_int(value, field, *, default=None):
 
 
 def validate_input(**kwargs):
-    if "title" in kwargs:
-        if not kwargs["title"]:
-            raise HTTPException(status_code=400, detail="Title is required")
-        if len(kwargs["title"]) > 100:
-            raise HTTPException(status_code=400,detail="Too long title")
-    if "title_jp" in kwargs:
-        if kwargs["title_jp"] and len(kwargs["title_jp"]) > 100:
-            raise HTTPException(status_code=400,detail="Too long title")
-    if "title_en" in kwargs:
-        if kwargs["title_en"] and len(kwargs["title_en"]) > 100:
-            raise HTTPException(status_code=400,detail="Too long title")
-    if "season_title" in kwargs:
-        if kwargs["season_title"] and len(kwargs["season_title"]) > MAX_SEASON_TITLE_LENGTH:
-            raise HTTPException(status_code=400,detail="Too long title")
-    for field in ("season_title_jp", "season_title_en"):
-        if kwargs.get(field) and len(kwargs[field]) > 100:
-            raise HTTPException(status_code=400, detail="Too long title")
+    if "title" in kwargs and not kwargs["title"]:
+        raise HTTPException(status_code=400, detail="Title is required")
+    for field in (
+        "title", "title_jp", "title_en",
+        "season_title", "season_title_jp", "season_title_en",
+    ):
+        if kwargs.get(field) and len(kwargs[field]) > MAX_TITLE_LENGTH:
+            raise HTTPException(status_code=400, detail=f"{field} must be at most {MAX_TITLE_LENGTH} characters")
     if "episode_title" in kwargs:
         if kwargs["episode_title"] and len(kwargs["episode_title"]) > 50:
             raise HTTPException(status_code=400,detail="Too long title")
