@@ -11,7 +11,28 @@ def response_with(results):
 
 
 class BangumiSearchTests(unittest.TestCase):
-    def test_traditional_chinese_query_also_searches_simplified(self):
+    def test_simplified_match_skips_original_query(self):
+        anime = {"id": 328609, "name_cn": "孤独摇滚！"}
+        with patch(
+            "project.bangumi_request.requests.post",
+            return_value=response_with([anime]),
+        ) as post:
+            results = bangumi_search_anime("孤獨", include_related=True)
+
+        post.assert_called_once()
+        self.assertEqual(post.call_args.kwargs["json"]["keyword"], "孤独")
+        self.assertEqual(results[0]["name_cn"], "孤獨搖滾！")
+
+    def test_unchanged_query_is_not_retried_when_empty(self):
+        with patch(
+            "project.bangumi_request.requests.post",
+            return_value=response_with([]),
+        ) as post:
+            self.assertEqual(bangumi_search_anime("孤独"), [])
+
+        post.assert_called_once()
+
+    def test_empty_simplified_search_retries_original_query(self):
         bocchi = {
             "id": 328609,
             "name": "ぼっち・ざ・ろっく！",

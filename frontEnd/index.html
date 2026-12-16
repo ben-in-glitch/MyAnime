@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyAnime|Dashboard</title>
-<link rel="stylesheet" href="./main.css?v=library-cards-14">
+<link rel="stylesheet" href="./main.css?v=layout-19">
+<link rel="stylesheet" href="./search-grid.css?v=poster-depth-9">
 </head>
 <body>
 <header>
@@ -16,16 +17,16 @@
     </nav>
   </div>
 </header>
-<div class="shell">
-  <div class="achievement" aria-label="我的觀看成就" aria-live="polite">
+<div>
+  <div class="shell achievement" aria-label="我的觀看成就" aria-live="polite">
     <strong id="achievement"></strong>
     <span id="achievement-seasons"></span>
     <span id="achievement-episodes"></span>
   </div>
   <main id="main">
     <section data-view="explore" hidden>
-      <h1 tabindex="-1">探索動畫</h1>
-      <section class="panel">
+      <h1 class="shell" tabindex="-1">探索動畫</h1>
+      <section class="shell panel">
         <div class="actions">
           <button type="button" data-action="search-mode" data-id="search_anime" aria-pressed="true">搜尋動畫</button>
           <button type="button" data-action="search-mode" data-id="search_season" aria-pressed="false">季度動畫</button>
@@ -41,23 +42,28 @@
           <button type="button" data-action="current-season">回到當季</button>
         </form>
       </section>
-      <p id="search-hint" class="section panel empty">輸入片名搜尋動畫。</p>
-      <section class="section stack" id="search-results-section" hidden>
-        <div class="between"><h2>搜尋結果</h2><span class="meta" id="search-count"></span></div>
+      <p id="search-hint" class="shell section panel empty">輸入片名搜尋動畫。</p>
+      <section class="shell section stack" id="search-results-section" hidden>
+        <div class="between results-toolbar">
+          <h2 id="results-heading" tabindex="-1">搜尋結果</h2>
+          <span class="meta" id="search-count"></span>
+          <div class="result-layout" role="group" aria-label="搜尋結果顯示方式">
+            <button type="button" data-layout="grid" aria-pressed="true">海報</button>
+            <button type="button" data-layout="list" aria-pressed="false">列表</button>
+          </div>
+        </div>
+        <div class="season-pagination" hidden></div>
         <p id="seasonal-loading" class="loading" role="status" hidden>
           <span class="spinner" aria-hidden="true"></span>
           <span id="search-loading-text">正在載入季度動畫…</span>
         </p>
-        <div id="search-results" class="stack"></div>
+        <div id="search-results" class="stack" data-layout="grid"></div>
         <p id="search-empty" class="panel empty" hidden>找不到符合條件的動畫。</p>
-        <div id="season-pagination" hidden>
-          <button type="button" data-action="load-more-season">載入更多</button>
-          <span id="season-pagination-status" class="meta" role="status"></span>
-        </div>
+        <div class="season-pagination" hidden></div>
       </section>
     </section>
 
-    <section data-view="library">
+    <section class="shell" data-view="library">
       <div class="between">
         <h1 tabindex="-1">我的清單</h1>
       </div>
@@ -78,7 +84,7 @@
       </section>
     </section>
 
-    <section id="recommendations" hidden aria-label="推薦給你">
+    <section id="recommendations" class="shell" hidden aria-label="推薦給你">
       <h2>推薦給你</h2>
       <template><article><img alt=""><p>推薦理由</p><button>加入待看</button></article></template>
     </section>
@@ -102,20 +108,38 @@
       </span>
     </summary>
     <form class="series-expanded search-import" data-import-form>
-      <h2>系列作品<span class="meta" data-import-count></span></h2>
-      <details class="search-match" data-anilist-match hidden>
-        <summary>比對結果</summary>
-        <dl class="meta">
-          <dt>搜尋結果</dt>
-          <dd data-anilist-selected></dd>
-          <dt>其他可能結果</dt>
-          <dd data-anilist-alternatives></dd>
-        </dl>
-      </details>
-      <p class="meta" data-import-hint>選擇要加入待看清單的條目。</p>
-      <div class="series-seasons" data-import-seasons></div>
+      <div class="preview-heading">
+        <div class="preview-heading-copy">
+          <div class="preview-titles">
+            <h2><span class="list-only">系列作品</span><span class="grid-only" data-series-title></span></h2>
+            <p class="grid-only meta" lang="ja" hidden></p>
+            <p class="grid-only meta" lang="en" hidden></p>
+          </div>
+          <span class="meta" data-import-count></span>
+        </div>
+        <button type="button" class="grid-only drawer-close" aria-label="關閉系列作品" data-action="close-preview">×</button>
+      </div>
+      <div class="preview-body">
+        <div class="grid-only timeline-tools">
+          <h3>系列作品</h3>
+          <button type="button" data-scroll="-1" aria-label="向左捲動時間軸" disabled>‹</button>
+          <button type="button" data-scroll="1" aria-label="向右捲動時間軸" disabled>›</button>
+        </div>
+        <p class="meta" data-import-hint>選擇要加入待看清單的條目。</p>
+        <div class="series-seasons" data-import-seasons></div>
+        <details class="search-match" data-anilist-match hidden>
+          <summary>比對結果</summary>
+          <dl class="meta">
+            <dt>搜尋結果</dt>
+            <dd data-anilist-selected></dd>
+            <dt>其他可能結果</dt>
+            <dd data-anilist-alternatives></dd>
+          </dl>
+        </details>
+      </div>
       <div class="actions search-import-actions">
-        <button type="button" data-action="close-preview">收合</button>
+        <span class="grid-only" data-selected-count role="status"></span>
+        <button type="button" class="list-only" data-action="close-preview">收合</button>
         <button class="primary" data-import-button>加入清單</button>
       </div>
     </form>
@@ -123,11 +147,11 @@
 </template>
 <template id="import-row">
   <label class="search-season">
+    <span class="grid-only timeline-date"></span>
     <span data-cover></span>
     <span class="search-card-copy">
       <strong></strong>
-      <span class="meta" data-import-title-ja lang="ja" hidden></span>
-      <span class="meta" data-import-title-en lang="en" hidden></span>
+      <span class="grid-only timeline-meta"></span>
       <span class="meta" data-import-meta></span>
     </span>
     <span class="search-card-status">
@@ -195,10 +219,14 @@
       <div class="season-metadata">
         <p class="meta" data-season-meta></p>
         <label class="season-status"><select data-season-status></select></label>
+        <span class="meta" data-filter-change hidden></span>
         <span class="meta season-dates" data-watch-dates hidden><time data-watch-start title="開始觀看"></time> <span data-watch-separator> - </span> <time data-watch-end title="結束觀看"></time></span>
       </div>
       <button type="button" class="season-progress" data-action="toggle-season-details" aria-expanded="false">
-        <progress data-season-progress hidden></progress>
+        <span data-progress-track hidden>
+          <span data-episode-marker aria-hidden="true" hidden></span>
+          <progress data-season-progress></progress>
+        </span>
         <span data-progress-label></span>
         <span class="group-chevron" aria-hidden="true"></span>
       </button>
@@ -248,6 +276,7 @@
 <button id="back-to-top" type="button" data-action="back-to-top" hidden>↑ 大跳</button>
 <p id="toast" class="toast" role="status" hidden></p>
 <img id="search-cover-preview" alt="" hidden>
+<div id="search-title-preview" aria-hidden="true" hidden></div>
 <script type="module" src="./js/main.js"></script>
 </body>
 </html>

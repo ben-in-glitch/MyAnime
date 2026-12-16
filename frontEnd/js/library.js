@@ -18,6 +18,13 @@ export const catalog = [];
 export let library = [];
 export const filter = { title: "", year: "", finishedYear: "", quarter: "", type: "", rating: "", status: statusLabels.plan };
 const expandedShows = new Set();
+const initialMatches = new Map();
+
+export function applyLibraryFilter(values = {}) {
+  Object.assign(filter, values);
+  initialMatches.clear();
+}
+
 const expandedSeasons = new Set();
 const pendingSeasonWrites = new Set();
 const seasonLogRequests = new WeakMap();
@@ -119,6 +126,17 @@ function compareReleaseSeasons(a, b) {
     chronologicalQuarters.indexOf(b.quarter) - chronologicalQuarters.indexOf(a.quarter);
 }
 
+function quarterOrder(quarter) {
+  const index = chronologicalQuarters.indexOf(quarter);
+  return index < 0 ? chronologicalQuarters.length : index;
+}
+
+function chronologicalOrder(a, b) {
+  return (a.year || Infinity) - (b.year || Infinity) ||
+    quarterOrder(a.quarter) - quarterOrder(b.quarter) ||
+    (a.seasonStatusId ?? Infinity) - (b.seasonStatusId ?? Infinity);
+}
+
 function compareSeasons(a, b) {
   return compareReleaseSeasons(a, b) ||
     (b.pendingOrder ?? 0) - (a.pendingOrder ?? 0) ||
@@ -183,20 +201,35 @@ export function libraryView() {
   const hasSeasonFilters = Boolean(year || filter.quarter || filter.type || filter.rating || filter.status !== "全部");
   const visibleShows = library.flatMap(show => {
     if (!matchesTitle(show, filter.title)) return [];
-    const seasons = show.seasons.filter(season =>
+    const matches = show.seasons.filter(season =>
       (filter.status === "全部" || season.status === filter.status) &&
       (!year || (filteringFinished ? season.lastWatchDate?.slice(0, 4) : String(season.year)) === year) &&
       (!filter.quarter || season.quarter === filter.quarter) &&
       (!filter.type || season.type === filter.type) &&
       (!filter.rating || String(season.rating) === filter.rating));
-    if (!seasons.length && (show.seasons.length || hasSeasonFilters)) return [];
-    return [{ show, seasons: seasons.sort(compareVisibleSeasons) }];
+    // Keep the series in place while its seasons are edited under the same filter.
+    let initial = initialMatches.get(show.id);
+    if (initial && !show.seasons.some(season => initial.statuses.has(season.id))) {
+      initialMatches.delete(show.id);
+      initial = undefined;
+    }
+    if (!matches.length && !initial && (show.seasons.length || hasSeasonFilters)) return [];
+    const sortKey = initial?.sortKey ?? matches.sort(compareVisibleSeasons)[0];
+    if (!initial && sortKey && hasSeasonFilters) {
+      initial = {
+        sortKey: { ...sortKey },
+        statuses: new Map(matches.map(season => [season.id, season.status])),
+      };
+      initialMatches.set(show.id, initial);
+    }
+    return [{ show, matches, initial, sortKey }];
   });
   visibleShows.sort((a, b) => {
-    if (a.seasons.length && b.seasons.length) return compareVisibleSeasons(a.seasons[0], b.seasons[0]);
-    return b.seasons.length - a.seasons.length;
+    if (a.sortKey && b.sortKey) return compareVisibleSeasons(a.sortKey, b.sortKey);
+    return Number(Boolean(b.sortKey)) - Number(Boolean(a.sortKey));
   });
-  const groups = visibleShows.map(({ show, seasons }) => {
+  const groups = visibleShows.map(({ show, matches, initial }) => {
+    const seasons = [...show.seasons].sort(chronologicalOrder);
     const wrapper = cloneTemplate("series-card");
     const card = wrapper.querySelector(".series-card");
     card.dataset.showId = show.id;
@@ -218,6 +251,13 @@ export function libraryView() {
     const rows = seasons.map(season => {
       const row = cloneTemplate("season-row");
       row.dataset.seasonId = season.id;
+      row.classList.toggle("filter-match", hasSeasonFilters && matches.includes(season));
+      const previousStatus = initial?.statuses.get(season.id);
+      const change = row.querySelector("[data-filter-change]");
+      if (previousStatus && !matches.includes(season)) {
+        change.hidden = false;
+        change.textContent = previousStatus !== season.status ? `已移至「${season.status}」` : "已不符合目前篩選";
+      }
       const title = `${show.title} ${season.title}`;
       row.querySelector("h3").textContent = season.title;
       for (const [selector, name] of [["[data-season-title-ja]", season.japanese], ["[data-season-title-en]", season.english]]) {
@@ -293,19 +333,29 @@ export function updateLibraryFilterColors(form) {
 function renderSeasonProgress(container, season, title) {
   const progress = container.querySelector("[data-season-progress]");
   const hasTotal = season.total > 0;
-  progress.hidden = !hasTotal;
+  const track = container.querySelector("[data-progress-track]");
+  track.hidden = !hasTotal;
   progress.max = hasTotal ? season.total : 1;
   progress.value = watchedCount(season);
+  progress.style.setProperty("--episodes", progress.max);
   progress.setAttribute("aria-label", `${title}觀看進度`);
   const progressLabel = progressText(season);
-  container.querySelector("[data-progress-label]").textContent = progressLabel;
+  const marker = container.querySelector("[data-episode-marker]");
+  marker.hidden = !hasTotal || !progress.value;
+  marker.textContent = progress.value;
+  if (!marker.hidden) {
+    track.style.setProperty("--position", `${100 * (progress.value - 0.5) / progress.max}%`);
+  }
+  container.querySelector("[data-progress-label]").textContent = hasTotal ? season.total : progressLabel;
   const button = progress.closest("button");
   const details = container.querySelector("[data-season-details]");
   details.id = `season-details-${season.id}`;
   details.hidden = !expandedSeasons.has(season.id);
   button.setAttribute("aria-controls", details.id);
   button.setAttribute("aria-expanded", String(!details.hidden));
-  button.setAttribute("aria-label", `${title}，${progressLabel}，本季觀看紀錄`);
+  const remaining = hasTotal ? `，剩餘 ${progress.max - progress.value} 集` : "";
+  button.title = `${progressLabel}${remaining}，點擊查看觀看紀錄`;
+  button.setAttribute("aria-label", `${title}，${progressLabel}${remaining}，本季觀看紀錄`);
 
   const firstDate = season.firstWatchDate;
   const lastDate = season.status === statusLabels.finished ? season.lastWatchDate : undefined;
@@ -532,7 +582,7 @@ export function handleLibraryAction(button, render, findSeasons) {
   const log = season?.logs?.find(item => item.number === Number(id));
   if (show?.deleting || targetShow?.deleting || (season && pendingSeasonWrites.has(season.id))) return;
   switch (kind) {
-    case "status-filter": filter.status = id; render(); break;
+    case "status-filter": applyLibraryFilter({ status: id }); render(); break;
     case "toggle-season-details": {
       const details = button.closest("[data-season-id]").querySelector("[data-season-details]");
       details.hidden = !details.hidden;

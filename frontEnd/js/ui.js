@@ -70,10 +70,20 @@ export function hideCoverPreview() {
 
 main.addEventListener("pointerover", event => {
   const thumbnail = event.target.closest("img[data-preview-src]");
-  if (!thumbnail || event.pointerType === "touch") return;
+  if (!thumbnail || event.pointerType === "touch" || thumbnail.closest(".search-summary")) return;
 
   hoveredCover = thumbnail;
+  coverPreview.hidden = true;
+  coverPreview.classList.toggle("poster-preview", Boolean(thumbnail.closest('[data-layout="grid"]')));
   coverPreview.src = thumbnail.dataset.previewSrc;
+  if (coverPreview.complete) showCoverPreview();
+});
+
+function showCoverPreview() {
+  const thumbnail = hoveredCover;
+  const { naturalWidth, naturalHeight } = coverPreview;
+  if (!thumbnail?.isConnected || !coverPreview.complete || !naturalWidth || !naturalHeight) return;
+  coverPreview.style.setProperty("--preview-ratio", naturalWidth / naturalHeight);
   coverPreview.hidden = false;
 
   const gap = 12;
@@ -81,10 +91,16 @@ main.addEventListener("pointerover", event => {
   const { width, height } = coverPreview.getBoundingClientRect();
   const maxLeft = document.documentElement.clientWidth - width - gap;
   const maxTop = window.innerHeight - height - gap;
-  const preferredLeft = right + gap <= maxLeft ? right + gap : left - width - gap;
+  const fitsLeft = left >= width + 2 * gap;
+  const fitsRight = right + gap <= maxLeft;
+  const preferLeft = (fitsLeft && thumbnail.closest(".search-import")) ||
+    (!fitsRight && left > document.documentElement.clientWidth - right);
+  const preferredLeft = preferLeft ? left - width - gap : right + gap;
   coverPreview.style.left = `${Math.max(gap, Math.min(preferredLeft, maxLeft))}px`;
   coverPreview.style.top = `${Math.max(gap, Math.min(top, maxTop))}px`;
-});
+}
+
+coverPreview.addEventListener("load", showCoverPreview);
 
 main.addEventListener("pointerout", event => {
   if (event.target === hoveredCover) hideCoverPreview();
@@ -95,7 +111,7 @@ coverPreview.addEventListener("error", () => {
   else hideCoverPreview();
 });
 
-window.addEventListener("scroll", hideCoverPreview, { passive: true });
+window.addEventListener("scroll", hideCoverPreview, { capture: true, passive: true });
 window.addEventListener("resize", hideCoverPreview);
 
 export function setButtonIds(root, id) {
