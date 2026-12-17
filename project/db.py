@@ -2,7 +2,9 @@ import sqlite3, os, json
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from datetime import date, timedelta
-if __package__:
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING or __package__:
     from .model import (
         NULLABLE_SEASON_FIELDS,
         Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
