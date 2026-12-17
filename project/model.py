@@ -85,6 +85,10 @@ class SeasonStatus(BaseModel):
         )
 
 
+class SeasonWithAnimeTitle(SeasonStatus):
+    anime_title: str | None = None
+
+
 class EpisodeLog(BaseModel):
     id: int | None = None
     season_status_id: int
@@ -145,3 +149,10 @@ class SeasonWatchQuery(BaseModel):
 class EpisodeCountQuery(BaseModel):
     anime_id: int | None = None
     season_status_id: int | None = None
+
+class AppSettingUpdate(BaseModel):
+    frequency:Literal["NEVER", "MONTHLY", "QUARTERLY", "YEARLY"]
+
+if __name__ == "__main__":
+    a = SeasonFilters()
+    print(a.model_dump(exclude_none=True))

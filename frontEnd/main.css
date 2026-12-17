@@ -40,6 +40,55 @@ header .shell {
 }
 header nav { grid-column: 2; justify-content: center; }
 header nav button { border-radius: 999px; }
+#season-update {
+  justify-self: end;
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  position: relative;
+  color: var(--berry);
+  border-radius: 999px;
+}
+#season-update[aria-busy="true"] svg { display: none; }
+.update-settings {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: .5rem;
+  padding: .9rem;
+  margin: 1rem 0;
+  border-radius: 12px;
+  background: var(--pink);
+  font-size: .9rem;
+}
+.update-settings strong { text-align: right; }
+#update-feedback { color: var(--berry); font-size: .875rem; }
+#update-summary { font-size: .9rem; }
+#season-update.due::after, #season-update.unread::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  background: #d62349;
+  border: 2px solid white;
+  border-radius: 50%;
+}
+#update-results {
+  max-height: 52vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#update-results li { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .8rem; }
+#update-results p { font-size: .9rem; color: var(--muted); }
+#update-results b { color: var(--berry); }
 .brand {
   display: flex;
   width: max-content;
@@ -140,7 +189,7 @@ input[type="checkbox"] { accent-color: var(--berry); width: 18px; height: 18px; 
 }
 .page-next::after { transform: rotate(-45deg); }
 @media (max-width: 620px) {
-  .page-strip :is(.page-prev span, .page-next span, .page-distant, .page-gap) { display: none; }
+  .page-strip :is(.page-distant, .page-gap) { display: none; }
 }
 .season-pagination [role="status"]:empty { display: none; }
 .spaced { margin-top: .85rem; }
@@ -468,6 +517,10 @@ dialog::backdrop { background: #34243370; }
 .dialog-actions { justify-content: flex-end; margin-top: 1.25rem; }
 .toast { position: fixed; right: 1rem; bottom: 1rem; margin: 0; z-index: 2; border-radius: 10px; background: var(--ink); color: white; padding: .65rem 1rem; }
 #back-to-top {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  font-size: 1.3rem;
   position: fixed;
   right: 1rem;
   bottom: 1rem;
@@ -478,8 +531,10 @@ dialog::backdrop { background: #34243370; }
 #back-to-top:not([hidden]) + .toast { bottom: 4rem; }
 @media (max-width: 580px) {
   .shell { width: calc(100% - 24px); }
-  header .shell { grid-template-columns: 1fr; justify-items: center; }
-  header nav { grid-column: 1; }
+  header .shell { grid-template-columns: 1fr auto; }
+  header nav { grid-column: 1 / -1; }
+  #season-update { grid-area: 1 / 2; }
+
   .item { flex-wrap: wrap; }
   .item .copy { flex-basis: 52%; }
   .search-summary, .search-season { gap: 8px; padding: 10px; }

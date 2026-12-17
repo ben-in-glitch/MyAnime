@@ -18,7 +18,7 @@ from .wikidata_request import get_chinese_titles
 
 from .model import (
     Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
-    EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,
+    EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,AppSettingUpdate
 )
 
 #2026-01-08
@@ -314,6 +314,34 @@ def store_anime(anilist_id:int):
     collection = SearchAnimeService().search_quel(anilist_id)
     return StoreAnimeService(db).save_collection(collection)
 
+@app.post("/update_missing_season_info")
+def update_missing_season_info():
+    missing_info = db.lookup_missing_season_info()
+    seasons = {season.id: season for season in missing_info}
+
+    new_info = SearchAnimeService().update_missing_season_info(missing_info)
+    res = []
+    for data in new_info:
+        if db.season_status_update(data):
+            season = seasons[data.id]
+            res.append({
+                "id": data.id,
+                "anime_title": season.anime_title,
+                "season_title": data.season_title or season.season_title or season.season_title_jp or season.season_title_en,
+                "updates":data.model_dump(exclude_unset=True, exclude={"id"})
+            })
+
+    db.update_last_update_check()
+
+    return res
+
+@app.get("/app_setting")
+def app_setting():
+    return db.get_app_setting()
+
+@app.patch("/app_setting")
+def patch_app_setting(data: AppSettingUpdate):
+    return db.update_app_setting(data)
 
 
 

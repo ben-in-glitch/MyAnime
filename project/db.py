@@ -1,13 +1,21 @@
 import sqlite3, os
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
-
-from .model import (
-    NULLABLE_SEASON_FIELDS,
-    Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
-    EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,
-    SeasonWatchQuery, WatchStatus,
-)
+from datetime import date, timedelta
+if __package__:
+    from .model import (
+        NULLABLE_SEASON_FIELDS,
+        Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
+        EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,
+        SeasonWatchQuery, SeasonWithAnimeTitle, WatchStatus, AppSettingUpdate
+    )
+else:
+    from model import (
+        NULLABLE_SEASON_FIELDS,
+        Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
+        EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,
+        SeasonWatchQuery, SeasonWithAnimeTitle, WatchStatus, AppSettingUpdate
+    )
 
 
 #2026-01-05
@@ -52,6 +60,18 @@ episode_log = '''CREATE TABLE IF NOT EXISTS episode_log (
                     ON DELETE CASCADE
 )'''
 
+app_setting = '''CREATE TABLE IF NOT EXISTS app_setting (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                last_update_check DATE DEFAULT NULL,
+                frequency TEXT NOT NULL DEFAULT 'QUARTERLY' CHECK (frequency IN ('NEVER','MONTHLY','QUARTERLY','YEARLY'))
+)'''
+
+update_report = '''CREATE TABLE IF NOT EXISTS update_report(
+                    id INTEGER PRIMARY KEY,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    content TEXT NOT NULL
+)'''
+
 
 #----------------------------SQL Functions-----------------------------------
 class AnimeDB:
@@ -73,16 +93,20 @@ class AnimeDB:
             conn.close()
 
     def init_db(self):
-        if self.db_path.exists():
-            return False
+        is_new = not self.db_path.exists()
 
         with self.get_connection(immediate=True) as conn:
             conn.execute(anime)
             conn.execute(season_status)
             conn.execute(episode_log)
-        return True
+            conn.execute(app_setting)
+            if any(col[1] == "update_day" for col in conn.execute("PRAGMA table_info(app_setting)")):
+                conn.execute("ALTER TABLE app_setting DROP COLUMN update_day")
+            conn.execute("INSERT OR IGNORE INTO app_setting (id) VALUES (1)")
+            conn.execute(update_report)
+        return is_new
 
-    def remove_db(self):
+    def _remove_db(self):
         if os.path.exists(self.db_path):
             os.remove(self.db_path)
             return True
@@ -219,6 +243,68 @@ class AnimeDB:
                 f"UPDATE {table} SET {assignments} WHERE id = ?", (*values.values(), data.id)
             ).rowcount > 0
 
+# --------------------------app_setting-------------------------------------
+    def get_app_setting(self):
+        select = "SELECT * FROM app_setting"
+        t_day = date.today()
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(select)
+            res = fetch_all_as_dict(cur)[0]
+
+        last_update_check = date.fromisoformat(res["last_update_check"]) if res["last_update_check"] else None
+        frequency = res["frequency"]
+
+        if frequency == "NEVER":
+            res["update_required"] = False
+            res["next_update"] = None
+
+        elif not last_update_check:
+            res["update_required"] = True
+            res["next_update"] = t_day
+
+        elif frequency == "YEARLY":
+            res["update_required"] = (last_update_check.year < t_day.year)
+            res["next_update"] = date(t_day.year + 1, 1, 1)
+
+        elif frequency == "QUARTERLY":
+            current_quarter = (t_day.month - 1) // 3 + 1
+            last_quarter = (last_update_check.month - 1) // 3 + 1
+
+            res["update_required"] = ((last_update_check.year, last_quarter) < (t_day.year, current_quarter))
+
+            if current_quarter == 4:
+                res["next_update"] = date(t_day.year + 1, 1, 1)
+            else:
+                res["next_update"] = date(t_day.year, current_quarter * 3 + 1, 1)
+
+        else: #monthly
+            res["update_required"] = ((last_update_check.year,last_update_check.month) < (t_day.year,t_day.month))
+            if t_day.month >= 12:
+                d = date(t_day.year + 1, 1, 1)
+            else:
+                d = date(t_day.year, t_day.month + 1, 1)
+
+            res["next_update"] = d
+
+        return res
+
+    def update_app_setting(self,freq:AppSettingUpdate):
+        freq_option = ["NEVER","MONTHLY","QUARTERLY","YEARLY"]
+        if freq.frequency not in freq_option:
+            return False
+        update = f"UPDATE app_setting SET frequency = ? WHERE id = 1"
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(update,(freq.frequency,))
+            res = cur.rowcount > 0
+        return res
+
+    def update_last_update_check(self) -> bool:
+        update = "UPDATE app_setting SET last_update_check = ? WHERE id = 1"
+        with self.get_connection() as conn:
+            return conn.execute(update,(date.today().isoformat(),)).rowcount > 0
+
 # ----------------------------read------------------------------------------
     def lookup_anime(self,title=""):
         select = ("SELECT a.id AS id, "
@@ -311,6 +397,23 @@ class AnimeDB:
             cur.execute(select,params)
             res = fetch_all_as_dict(cur)
             return res if res else None
+
+    def lookup_missing_season_info(self):
+        select = ("SELECT s.*, a.title AS anime_title "
+                  "FROM season_status s LEFT JOIN anime a ON a.id = s.anime_id "
+                  "WHERE ("
+                  "air_year IS NULL "
+                  "OR air_season IS '' "
+                  "OR air_season IS NULL "
+                  "OR total_episodes IS NULL) "
+                  "AND anilist_id IS NOT NULL")
+
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(select)
+            res = fetch_all_as_dict(cur)
+
+        return [SeasonWithAnimeTitle.model_validate(r) for r in res]
 
     def lookup_first_and_last_watch_date(self, query: SeasonWatchQuery):
         select = ("SELECT MIN(e.watch_date), MAX(e.watch_date) "
@@ -444,3 +547,8 @@ def fetch_all_as_dict(cur):
     return [dict(zip(cols, row)) for row in cur.fetchall()]
 
 #----------------------------testing-----------------------------------------
+if __name__ == "__main__":
+    d = "2026-01-01"
+    d = date.fromisoformat(d)
+    print(d)
+    print(date.today().month)
