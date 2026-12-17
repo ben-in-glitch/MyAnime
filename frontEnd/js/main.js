@@ -7,6 +7,7 @@ import { importSelectedSeasons, refreshSearchImports, updateImportButton } from 
 import { byId, hideCoverPreview, main, notify } from "./ui.js";
 import { setupSearchGrid } from "./search-grid.js";
 import { setupLibraryGrid } from "./library-grid.js";
+import { setupSeasonUpdates } from "./season-updates.js";
 
 let page = "library";
 const isExplorePage = () => page === "explore";
@@ -137,10 +138,17 @@ setupSearchGrid();
 setupLibraryGrid();
 setSeasonFields();
 render();
-loadLibrary().then(() => {
+async function reloadLibrary() {
+  await loadLibrary();
   if (page === "library") render();
   else {
     updateLibrarySummary();
     refreshSearchImports();
   }
-}).catch(error => notify(error.message));
+}
+
+const initialLoad = reloadLibrary().catch(error => notify(error.message));
+setupSeasonUpdates(async () => {
+  await initialLoad;
+  await reloadLibrary();
+});

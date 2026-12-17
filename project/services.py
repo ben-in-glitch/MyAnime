@@ -6,11 +6,11 @@ import re
 if __package__:
     from . import anilist_request as ar
     from . import bangumi_request as br
-    from .model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus
+    from .model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus,SeasonStatusUpdate
 else:
     import anilist_request as ar
     import bangumi_request as br
-    from model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus
+    from model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus,SeasonStatusUpdate
 
 class SearchAnimeService:
     def __init__(self):
@@ -66,10 +66,6 @@ class SearchAnimeService:
         others = [anime for anime in candidates if anime is not match]
         return match, others
 
-
-
-    
-
     def search_quel(self, anilist_id, *, include_chinese=True):
         seen = set()
         collection = deque()
@@ -116,6 +112,34 @@ class SearchAnimeService:
 
         return self.collection
 
+    def update_missing_season_info(self, animes:list[SeasonStatus])-> list[SeasonStatusUpdate]:
+        new_info = []
+        for anime in animes:
+            missing_title = not anime.season_title
+            response = ar.search_anime_by_id(anime.anilist_id,include_chinese = missing_title)
+            if not response:
+                continue
+            response = response[0]
+            updates = {}
+            if missing_title and response.get("title",{}).get("chinese"):
+                updates["season_title"] = response["title"]["chinese"]
+            if anime.air_year is None and response.get("seasonYear"):
+                updates["air_year"] = response["seasonYear"]
+
+            if not anime.air_season and response.get("season"):
+                updates["air_season"] = response["season"].lower()
+
+            if anime.total_episodes is None and response.get("episodes"):
+                updates["total_episodes"] = response["episodes"]
+
+            if not updates:
+                continue
+
+            new_info.append(SeasonStatusUpdate(id=anime.id,**updates))
+
+        return new_info
+
+
 class StoreAnimeService:
     def __init__(self,db):
         self.db = db
@@ -152,7 +176,12 @@ class StoreAnimeService:
 
 
 if __name__ == "__main__":
+    from db import AnimeDB
+    d = AnimeDB()
+    m = d.lookup_missing_season_info()
     service = SearchAnimeService()
-    res,others = service.search_title_japanese("無職","2021-10-03")
-    print(res,others)
+    res = service.update_missing_season_info(m)
+    print(res)
+
+    print(len(m))
     

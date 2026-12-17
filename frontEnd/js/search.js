@@ -286,11 +286,11 @@ function updateSeasonPagination(isSeasonal) {
     }).join("") : `<span>第 ${seasonPage} 頁</span>`;
     bar.innerHTML = `
       <div class="page-strip" role="group" aria-label="搜尋結果分頁">
-        <button type="button" class="page-prev" aria-label="上一頁" data-action="season-page" data-id="${seasonPage - 1}"
-          ${seasonalRequest || seasonPage === 1 ? "disabled" : ""}><span>上一頁</span></button>
+        <button type="button" class="page-prev" title="上一頁" aria-label="上一頁" data-action="season-page" data-id="${seasonPage - 1}"
+          ${seasonalRequest || seasonPage === 1 ? "disabled" : ""}></button>
         ${numbers}
-        <button type="button" class="page-next" aria-label="下一頁" data-action="season-page" data-id="${seasonPage + 1}"
-          ${seasonalRequest || !hasNextSeasonPage ? "disabled" : ""}><span>下一頁</span></button>
+        <button type="button" class="page-next" title="下一頁" aria-label="下一頁" data-action="season-page" data-id="${seasonPage + 1}"
+          ${seasonalRequest || !hasNextSeasonPage ? "disabled" : ""}></button>
       </div>
       <span class="meta" role="status"></span>`;
     bar.querySelector('[role="status"]').textContent = seasonPaginationMessage;

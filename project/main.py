@@ -18,7 +18,8 @@ from .wikidata_request import get_chinese_titles
 
 from .model import (
     Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
-    EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,
+    EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,AppSettingUpdate,
+    UpdateReport
 )
 
 #2026-01-08
@@ -314,9 +315,61 @@ def store_anime(anilist_id:int):
     collection = SearchAnimeService().search_quel(anilist_id)
     return StoreAnimeService(db).save_collection(collection)
 
+@app.post("/update_missing_season_info")
+def update_missing_season_info():
+    missing_info = db.lookup_missing_season_info()
+    source_ids = {season.id: season.anilist_id for season in missing_info}
 
+    new_info = SearchAnimeService().update_missing_season_info(missing_info)
+    res = []
+    with db.get_connection(immediate=True) as conn:
+        # A user or another tab may have filled these fields during the AniList requests.
+        current = db.lookup_missing_season_info(connection=conn) if new_info else []
+        seasons = {season.id: season for season in current}
+        for data in new_info:
+            season = seasons.get(data.id)
+            if not season or season.anilist_id != source_ids.get(data.id):
+                continue
+            updates = {
+                field: value for field, value in data.model_dump(
+                    include={"season_title", "air_year", "air_season", "total_episodes"},
+                    exclude_unset=True, exclude_none=True,
+                ).items() if getattr(season, field) in (None, "")
+            }
+            if not updates:
+                continue
+            patch = SeasonStatusUpdate(id=data.id, **updates)
+            if not db.season_status_update(patch, connection=conn):
+                raise RuntimeError("Failed to update season")
+            res.append({
+                "id": data.id,
+                "anime_title": season.anime_title,
+                "season_title": patch.season_title or season.season_title or season.season_title_jp or season.season_title_en,
+                "updates": updates,
+            })
+        if res:
+            if not db.insert_update_report(UpdateReport(content=res), connection=conn):
+                raise RuntimeError("Failed to save update report")
+        if not db.update_last_update_check(connection=conn):
+            raise RuntimeError("Failed to update last check")
 
+    return res
 
+@app.get("/app_setting")
+def app_setting():
+    return db.get_app_setting()
+
+@app.patch("/app_setting")
+def patch_app_setting(data: AppSettingUpdate):
+    return db.update_app_setting(data)
+
+@app.get("/update_report")
+def update_report():
+    return db.get_update_report()
+
+@app.delete("/update_report/{report_id}")
+def delete_update_report(report_id:int):
+    return db.delete_update_report(report_id)
 #-----------------staticfiles---------------------------------------
 class FrontendFiles(StaticFiles):
     async def get_response(self, path, scope):

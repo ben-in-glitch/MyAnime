@@ -14,15 +14,13 @@
   border-radius: 12px;
   background: var(--surface);
 }
-.result-layout button { min-height: 34px; border: 0; padding-inline: 14px; }
+.result-layout button { display: grid; place-items: center; width: 40px; min-height: 36px; border: 0; padding: 0; }
 .result-layout button:not([aria-pressed="true"]) { background: transparent; color: var(--muted); }
 .result-layout button::before {
   display: inline-block;
   content: "";
   width: 14px;
   height: 14px;
-  margin-right: 6px;
-  vertical-align: -2px;
   background: repeating-linear-gradient(currentColor 0 3px, transparent 3px 5px);
 }
 .result-layout :is([data-layout="grid"], [data-id="grid"])::before {
