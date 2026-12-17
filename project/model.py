@@ -153,6 +153,12 @@ class EpisodeCountQuery(BaseModel):
 class AppSettingUpdate(BaseModel):
     frequency:Literal["NEVER", "MONTHLY", "QUARTERLY", "YEARLY"]
 
+class UpdateReport(BaseModel):
+    id:int | None = None
+    created_at: datetime | None = None
+    content: list[dict]
+
+
 if __name__ == "__main__":
     a = SeasonFilters()
     print(a.model_dump(exclude_none=True))

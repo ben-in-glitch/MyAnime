@@ -1,4 +1,4 @@
-import sqlite3, os
+import sqlite3, os, json
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from datetime import date, timedelta
@@ -7,14 +7,14 @@ if __package__:
         NULLABLE_SEASON_FIELDS,
         Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
         EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,
-        SeasonWatchQuery, SeasonWithAnimeTitle, WatchStatus, AppSettingUpdate
+        SeasonWatchQuery, SeasonWithAnimeTitle, WatchStatus, AppSettingUpdate,UpdateReport
     )
 else:
     from model import (
         NULLABLE_SEASON_FIELDS,
         Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
         EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,
-        SeasonWatchQuery, SeasonWithAnimeTitle, WatchStatus, AppSettingUpdate
+        SeasonWatchQuery, SeasonWithAnimeTitle, WatchStatus, AppSettingUpdate,UpdateReport
     )
 
 
@@ -177,8 +177,8 @@ class AnimeDB:
 
             return False, row
 
-    def season_status_update(self, data: SeasonStatusUpdate):
-        return self._update("season_status", data)
+    def season_status_update(self, data: SeasonStatusUpdate, *, connection=None):
+        return self._update("season_status", data, connection=connection)
 
     def is_anilist_id_existing(self, anilist_id: int, *, connection=None):
         select = ("SELECT id, anime_id, anilist_id "
@@ -300,10 +300,33 @@ class AnimeDB:
             res = cur.rowcount > 0
         return res
 
-    def update_last_update_check(self) -> bool:
+    def update_last_update_check(self, *, connection=None) -> bool:
         update = "UPDATE app_setting SET last_update_check = ? WHERE id = 1"
-        with self.get_connection() as conn:
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
             return conn.execute(update,(date.today().isoformat(),)).rowcount > 0
+
+# --------------------------update_report-------------------------------------
+    def get_update_report(self):
+        select = "SELECT * from update_report ORDER BY created_at DESC, id DESC"
+        with self.get_connection() as conn:
+            res = fetch_all_as_dict(conn.execute(select))
+
+        for row in res:
+            row["content"] = json.loads(row["content"])
+
+        return res
+
+    def insert_update_report(self, data: UpdateReport, *, connection=None):
+        insert = "INSERT INTO update_report (content) VALUES (?)"
+
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
+            return conn.execute(insert, (json.dumps(data.content, ensure_ascii=False),)).lastrowid
+
+    def delete_update_report(self, data_id: int) -> bool:
+        delete = "DELETE FROM update_report WHERE id = ?"
+
+        with self.get_connection() as conn:
+            return conn.execute(delete,(data_id,)).rowcount > 0
 
 # ----------------------------read------------------------------------------
     def lookup_anime(self,title=""):
@@ -398,7 +421,7 @@ class AnimeDB:
             res = fetch_all_as_dict(cur)
             return res if res else None
 
-    def lookup_missing_season_info(self):
+    def lookup_missing_season_info(self,*,connection=None):
         select = ("SELECT s.*, a.title AS anime_title "
                   "FROM season_status s LEFT JOIN anime a ON a.id = s.anime_id "
                   "WHERE ("
@@ -408,7 +431,7 @@ class AnimeDB:
                   "OR total_episodes IS NULL) "
                   "AND anilist_id IS NOT NULL")
 
-        with self.get_connection() as conn:
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
             cur = conn.cursor()
             cur.execute(select)
             res = fetch_all_as_dict(cur)
@@ -548,7 +571,4 @@ def fetch_all_as_dict(cur):
 
 #----------------------------testing-----------------------------------------
 if __name__ == "__main__":
-    d = "2026-01-01"
-    d = date.fromisoformat(d)
-    print(d)
-    print(date.today().month)
+    pass
