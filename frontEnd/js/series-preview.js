@@ -3,6 +3,7 @@
  * Match Bangumi titles to AniList, load related seasons, and add selected entries to the library.
  */
 
+import { quotes } from "./quotes.js";
 import {
   applyLibraryFilter,
   catalog,
@@ -11,6 +12,7 @@ import {
   loadSavedAniListIds,
   savedAnimeId,
   tracked,
+  writeLibrary,
 } from "./library.js";
 import { fetchAniListMatch, fetchChineseTitleStages } from "./title-api.js";
 import { anilistQuarters, byId, cloneTemplate, notify, setCover } from "./ui.js";
@@ -93,7 +95,9 @@ export function populateImport(card, show) {
     checkbox.value = season.id;
     checkbox.checked = !inLibrary(season.id);
     const date = [season.year, season.quarter && `${season.quarter}季`].filter(Boolean).join(" ");
-    row.querySelector(".timeline-date").textContent = date || "播出未定";
+    const label = row.querySelector(".timeline-date");
+    label.textContent = date || quotes.undated;
+    if (!date) label.title = "播出未定";
     row.querySelector(".timeline-meta").textContent =
       [season.type, season.total ? `${season.total} 集` : "集數未定"].filter(Boolean).join(" · ");
     setCover(row.querySelector("[data-cover]"), null, `${show.title} ${season.title}`);
@@ -131,7 +135,7 @@ export function updateImportButton(form) {
   const importing = form.dataset.importing === "true";
   const loadingTitles = form.dataset.loadingTitles === "true";
   if (importing) button.textContent = "加入中…";
-  else if (loadingTitles) button.textContent = "正在查詢中文片名…";
+  else if (loadingTitles) button.textContent = quotes.translating;
   else button.textContent = count ? `加入 ${count} 個項目` : "加入清單";
   const target = form.elements.animeId;
   button.disabled = importing || loadingTitles || count === 0 || (!target.disabled && !target.value);
@@ -172,6 +176,7 @@ export function refreshImport(card) {
     row.setAttribute("aria-current", String(checkbox.value === resultId));
     const badge = row.querySelector(".chip");
     badge.textContent = saved ? "✓ 已收藏" : "瀏覽中";
+    badge.title = saved ? quotes.duplicate : "";
     badge.hidden = !saved && checkbox.value !== resultId;
   });
   form.querySelector("[data-import-count]").textContent = `共 ${inputs.length} 部作品 · 已收藏 ${savedCount} 部`;
@@ -189,7 +194,7 @@ async function loadSeriesPreview(card, seasonalResults, matchedChineseTitle) {
   }
 
   const entries = await response.json();
-  if (!entries.length) throw new Error("找不到系列資訊");
+  if (!entries.length) throw new Error(quotes.notFound);
   if (!card.isConnected || !card.open) return false;
 
   const knownTitles = new Map(seasonalResults.map(anime => [anime.id, anime.title.chinese]));
@@ -285,14 +290,14 @@ async function openSeriesPreview(card, rows, bangumiResults, seasonalResults, se
   try {
     if (!card.isConnected || !card.open) return;
     if (seasonRequests) {
-      rows.textContent = "等待分頁查詢與緩衝，稍後自動載入系列…";
+      rows.textContent = "緩衝中，請緩緩...";
       if (!await seasonRequests.waitForSeries(() => card.isConnected && card.open)) return;
     }
 
     const anime = card.dataset.bangumiId && bangumiResults?.find(item => String(item.id) === card.dataset.bangumiId);
     if (card.dataset.bangumiId && !card.dataset.anilistId) {
       if (!anime) return;
-      rows.textContent = "正在比對 AniList 作品…";
+      rows.textContent = "比對中…";
       const [match, alternatives] = await matchBangumiAnime(anime);
       refreshImport(card);
       if (match?.title.english) {
@@ -303,14 +308,14 @@ async function openSeriesPreview(card, rows, bangumiResults, seasonalResults, se
 
       showAniListMatch(card, match, alternatives);
       if (!match) {
-        rows.textContent = "找不到相符的 AniList 作品，請查看比對結果。";
+        rows.textContent = `查無作品，請查看比對結果。(${quotes.notFound}) `;
         card.dataset.seriesState = "loaded";
         return;
       }
       card.dataset.anilistId = String(match.id);
     }
 
-    rows.textContent = "正在載入系列資訊…";
+    rows.textContent = quotes.loading;
     if (await loadSeriesPreview(card, seasonalResults, anime?.title.chinese)) card.dataset.seriesState = "loaded";
   } catch (error) {
     rows.textContent = error instanceof Error ? error.message : "載入失敗，請收合後重新展開。";
@@ -342,7 +347,7 @@ export function handleSeriesToggle(event, bangumiResults, seasonalResults, seaso
     card.dataset.seriesState = "loading";
     const rows = card.querySelector("[data-import-seasons]");
     rows.setAttribute("role", "status");
-    rows.textContent = "等待查詢…";
+    rows.textContent = "查詢中...";
     const preview = () => openSeriesPreview(card, rows, bangumiResults, seasonalResults, seasonRequests);
     // Each result owns its own form. A slow lookup must not block a newly opened drawer.
     if (grid) preview();
@@ -355,20 +360,6 @@ export function handleSeriesToggle(event, bangumiResults, seasonalResults, seaso
   }
 }
 
-async function postImport(path, body) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result) {
-    const detail = result?.detail;
-    throw new Error(typeof detail === "string" ? detail : `儲存失敗 (${response.status})`);
-  }
-  return result;
-}
-
 export async function importSelectedSeasons(form, data) {
   if (form.dataset.importing === "true" || form.dataset.loadingTitles === "true") return;
   const source = seriesPreviews.get(form) ?? catalog.find(item => item.id === form.dataset.showId);
@@ -376,7 +367,7 @@ export async function importSelectedSeasons(form, data) {
   const chosen = new Set(data.getAll("season"));
   if (!chosen.size) return;
   if ([...chosen].some(id => pendingSeasonIds.has(id))) {
-    notify("所選作品正在加入清單，請稍候。");
+    notify("加入中...");
     return;
   }
   chosen.forEach(id => pendingSeasonIds.add(id));
@@ -390,7 +381,7 @@ export async function importSelectedSeasons(form, data) {
     await loadSavedAniListIds();
     const seasons = source.seasons.filter(season => chosen.has(season.id) && !inLibrary(season.id));
     if (!seasons.length) {
-      notify("勾選的項目已收藏。");
+      notify(quotes.duplicate);
       return;
     }
     const first = seasons[0];
@@ -404,7 +395,7 @@ export async function importSelectedSeasons(form, data) {
       throw new Error("清單已變更，請重新整理頁面後再試。");
     }
     if (!show) {
-      const anime = await postImport("/anime", {
+      const anime = await writeLibrary("/anime", "POST", {
         title: first.title,
         title_jp: first.japanese,
         title_en: first.english,
@@ -426,7 +417,7 @@ export async function importSelectedSeasons(form, data) {
       const image = season.coverImage;
       const cover = image?.extraLarge || image?.large || image?.medium || season.cover;
       try {
-        const result = await postImport(`/anime/${show.animeId}/seasons`, {
+        const result = await writeLibrary(`/anime/${show.animeId}/seasons`, "POST", {
           anilist_id: Number(season.id),
           type: season.type || "UNKNOWN",
           season_title: season.title,
@@ -437,7 +428,7 @@ export async function importSelectedSeasons(form, data) {
           air_season: anilistQuarters[season.quarter]?.toLowerCase(),
           cover_image: cover,
         });
-        if (!result.res) throw new Error(result.status || "儲存失敗");
+        if (!result.res) throw new Error(`${quotes.saveFailed} ${result.status || ""}`.trim());
         show.seasons.push(tracked({
           ...season, cover, seasonStatusId: result.season_status_id,
           pendingOrder: result.season_status_id == null ? ++pendingImportOrder : undefined,
@@ -460,7 +451,7 @@ export async function importSelectedSeasons(form, data) {
   if (added) applyLibraryFilter({ title: "", year: "", finishedYear: "", quarter: "", type: "", rating: "", status: "待看" });
   const message = failures.length
     ? `已加入 ${added} 個項目。未儲存：${failures.join("、")}。可再次送出重試。`
-    : `已加入待看清單，共 ${added} 個項目`;
+    : added ? `已加入 ${added} 個項目。 ${quotes.added}` : quotes.duplicate;
   notify(message);
   const card = form.closest(".search-card");
   if (!failures.length && card?.open && !inPosterGrid(card)) card.querySelector("summary").focus();

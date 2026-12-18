@@ -212,7 +212,7 @@
 }
 [data-selected-count] { margin-right: auto; font-size: .875rem; font-weight: 700; }
 [data-layout="grid"] [data-import-button] { max-width: 100%; }
-body:has([data-layout="grid"] .search-card[open]) .toast { z-index: 6; bottom: 86px; pointer-events: none; }
+body:has([data-layout="grid"] .search-card[open]) .toast { z-index: 6; bottom: 86px; }
 
 /* The timeline follows the order returned by the series lookup. */
 .series-seasons[data-timeline]:not(:empty) {
@@ -247,6 +247,14 @@ body:has([data-layout="grid"] .search-card[open]) .toast { z-index: 6; bottom: 8
   font-size: .8rem;
   font-weight: 650;
   color: var(--muted);
+}
+.timeline-date[title] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 20px;
+  line-height: 1.15;
+  text-wrap: balance;
 }
 .timeline-date::before, .timeline-date::after { content: ""; position: absolute; left: 50%; }
 .timeline-date::before { top: 28px; height: 2px; width: calc(100% + var(--timeline-gap) + 2px); background: var(--line-strong); }

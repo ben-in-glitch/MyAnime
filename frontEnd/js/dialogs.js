@@ -4,6 +4,7 @@
  */
 
 import { byId } from "./ui.js";
+import { quotes } from "./quotes.js";
 
 const confirmDialog = document.querySelector("#confirm");
 const editDialog = document.querySelector("#edit");
@@ -44,6 +45,9 @@ editForm.addEventListener("submit", async event => {
   const submit = editForm.querySelector('[type="submit"], .primary');
   const cancel = editForm.querySelector("[data-close-editor]");
   const error = editForm.querySelector('[role="alert"]');
+  const status = editForm.querySelector('[role="status"]');
+  status.textContent = quotes.saving;
+  status.hidden = false;
   savingEdit = submit.disabled = cancel.disabled = true;
   error.hidden = true;
   try {
@@ -54,6 +58,7 @@ editForm.addEventListener("submit", async event => {
     error.textContent = failure.message;
     error.hidden = false;
   } finally {
+    status.hidden = true;
     savingEdit = submit.disabled = cancel.disabled = false;
   }
 });

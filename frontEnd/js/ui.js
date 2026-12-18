@@ -3,6 +3,8 @@
  * Build form controls, format watch progress, match titles, and display notifications and cover previews.
  */
 
+import { quotes } from "./quotes.js";
+
 export const main = document.querySelector("#main");
 export const byId = id => document.getElementById(id);
 export const cloneTemplate = id => byId(id).content.firstElementChild.cloneNode(true);
@@ -47,11 +49,18 @@ export function preserveTitleSelection(container, summarySelector) {
   });
 }
 
+function dismissToast() {
+  clearTimeout(toastTimer);
+  toast.hidden = true;
+}
+
+toast.addEventListener("click", dismissToast);
+
 export function notify(message) {
   toast.textContent = message;
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 3600);
+  toastTimer = setTimeout(dismissToast, 3600);
 }
 
 export function save(message, refresh) {
@@ -59,7 +68,23 @@ export function save(message, refresh) {
   notify(message);
 }
 
-export function setCover(root, season, title) {
+export function isUpcoming(release) {
+  const year = Number(release.year ?? release.seasonYear);
+  const quarter = release.season ?? anilistQuarters[release.quarter];
+  if (!year && !quarter) return true;
+  const today = new Date();
+  if (year !== today.getFullYear()) return year > today.getFullYear();
+  return Object.values(anilistQuarters).indexOf(quarter) > Math.floor(today.getMonth() / 3);
+}
+
+export function disableUpcomingAction(button) {
+  button.disabled = true;
+  button.classList.add("upcoming-action");
+  button.title = "尚未上映";
+  if (button.dataset.action === "increment") button.textContent = quotes.upcoming;
+}
+
+export function setCover(root, season, title, release = null) {
   root.innerHTML = cover(season, title);
   const thumbnail = root.querySelector("img");
   if (thumbnail) thumbnail.dataset.previewSrc = season.previewCover || thumbnail.src;

@@ -117,7 +117,7 @@
 }
 #library-drawer .search-import-actions { justify-content: start; }
 #library-drawer [data-action="delete-show"] { margin-left: auto; }
-body:has(#library-drawer:not([hidden])) .toast { z-index: 6; bottom: 86px; pointer-events: none; }
+body:has(#library-drawer:not([hidden])) .toast { z-index: 6; bottom: 86px; }
 
 @media (hover: hover) {
   .library-poster:not(:has([aria-expanded="true"])):hover {

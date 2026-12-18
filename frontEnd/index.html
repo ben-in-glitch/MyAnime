@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyAnime|Dashboard</title>
-<link rel="stylesheet" href="./main.css?v=layout-33">
-<link rel="stylesheet" href="./search-grid.css?v=compact-timeline-3">
-<link rel="stylesheet" href="./library-grid.css?v=season-scores-2">
+<link rel="stylesheet" href="./main.css?v=layout-36">
+<link rel="stylesheet" href="./search-grid.css?v=compact-timeline-5">
+<link rel="stylesheet" href="./library-grid.css?v=season-scores-6">
 </head>
 <body>
 <header>
@@ -16,7 +16,7 @@
       <button type="button" data-page="library" aria-current="page">我的清單</button>
       <button type="button" data-page="explore">探索動畫</button>
     </nav>
-    <button type="button" id="season-update" title="更新中心" aria-label="更新中心" aria-haspopup="dialog" aria-controls="update-dialog">
+    <button type="button" id="season-update" title="情報商人" aria-label="情報商人" aria-haspopup="dialog" aria-controls="update-dialog">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21a3 3 0 0 0 4 0"/>
       </svg>
@@ -37,9 +37,13 @@
           <button type="button" data-action="search-mode" data-id="search_season" aria-pressed="false">季度動畫</button>
         </div>
         <form id="search-form" class="filters spaced">
-          <label class="grow">作品名稱<input name="title" required placeholder="輸入中文、日文或英文片名"></label>
+          <label class="grow">作品名稱<input name="title" required placeholder="找點什麼...(中/日/英)"></label>
           <div class="actions">
-            <button class="primary">搜尋動畫</button>
+            <button class="primary search-submit" type="submit" title="搜尋動畫" aria-label="搜尋動畫">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="7.5"/><path d="M16 16 21 21"/>
+              </svg>
+            </button>
             <button type="button" data-action="clear-search">清除</button>
           </div>
         </form>
@@ -47,7 +51,11 @@
           <label>播出年份<input name="year" type="number" min="1" max="9998" required></label>
           <label>播出季度<select name="quarter"></select></label>
           <div class="actions">
-            <button class="primary">查詢</button>
+            <button class="primary search-submit" type="submit" title="查詢" aria-label="查詢">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="7.5"/><path d="M16 16 21 21"/>
+              </svg>
+            </button>
             <button type="button" data-action="current-season">回到當季</button>
             <button type="button" data-action="clear-search">清除</button>
           </div>
@@ -66,10 +74,10 @@
         <div class="season-pagination" hidden></div>
         <p id="seasonal-loading" class="loading" role="status" hidden>
           <span class="spinner" aria-hidden="true"></span>
-          <span id="search-loading-text">正在載入季度動畫…</span>
+          <span id="search-loading-text"></span>
         </p>
         <div id="search-results" class="stack" data-layout="grid"></div>
-        <p id="search-empty" class="panel empty" hidden>找不到符合條件的動畫。</p>
+        <p id="search-empty" class="panel empty" hidden></p>
         <div class="season-pagination" hidden></div>
       </section>
     </section>
@@ -89,7 +97,7 @@
           <label><span data-library-year-label>播出年份</span><input data-library-year name="year" type="number" min="0" placeholder="全部"></label>
           <label>季度<select name="quarter"></select></label>
           <label>類型<select name="type"></select></label>
-          <label title="所有已評分季度的平均分數，四捨五入至整數">系列平均評分<select name="rating"></select></label>
+          <label title="所有已評分季度的平均分數，四捨五入至整數">平均分數<select name="rating"></select></label>
           <div class="actions">
             <button>篩選</button>
             <button type="button" data-action="clear-filters">清除</button>
@@ -98,7 +106,7 @@
       </section>
       <section class="shell section stack" id="library-results" data-layout="grid">
         <div id="library-groups" class="stack"></div>
-        <p id="library-empty" class="panel empty" hidden>目前沒有符合條件的收藏。</p>
+        <p id="library-empty" class="panel empty" hidden></p>
         <aside id="library-drawer" class="series-expanded search-import series-card-wrap" aria-labelledby="library-drawer-title" hidden>
           <div class="preview-heading">
             <div class="preview-heading-copy">
@@ -121,7 +129,7 @@
             <div id="library-season-editor" data-season-editor></div>
           </div>
           <div class="actions search-import-actions">
-            <button type="button" data-action="find-seasons">探索續作</button>
+            <button type="button" data-action="find-seasons">找找續作</button>
             <button type="button" data-action="edit-show">編輯作品</button>
             <button type="button" data-action="delete-show" class="text-danger">刪除作品</button>
           </div>
@@ -200,7 +208,7 @@
           <button type="button" data-scroll="-1" aria-label="向左捲動時間軸" disabled>‹</button>
           <button type="button" data-scroll="1" aria-label="向右捲動時間軸" disabled>›</button>
         </div>
-        <p class="meta" data-import-hint>選擇要加入待看清單的條目。</p>
+        <p class="meta" data-import-hint>小孩子才做選擇</p>
         <p class="meta" data-import-destination hidden></p>
         <label data-import-target hidden>此系列分屬多張清單卡片，請選擇要加入的卡片
           <select name="animeId" disabled required></select>
@@ -260,7 +268,7 @@
       </div>
     </details>
     <div class="group-actions">
-      <button type="button" data-action="find-seasons">探索續作</button>
+      <button type="button" data-action="find-seasons">找找續作</button>
       <details class="card-options">
         <summary aria-label="更多作品操作">⋯</summary>
         <div class="card-options-panel">
@@ -318,7 +326,7 @@
           <tbody></tbody>
         </table>
       </div>
-      <p class="empty" data-log-empty>這一季還沒有觀看紀錄。</p>
+      <p class="empty" data-log-empty></p>
     </div>
     <section hidden aria-label="評分分析"><h4>模型預測評分</h4></section>
   </article>
@@ -334,29 +342,29 @@
 </template>
 <dialog id="update-dialog" closedby="any" aria-labelledby="update-title" aria-describedby="update-summary">
   <div class="update-heading">
-    <h2 id="update-title">更新中心</h2>
-    <label for="update-frequency">自動檢查</label>
+    <h2 id="update-title">情報商人</h2>
+    <label for="update-frequency">來訪頻率</label>
     <select id="update-frequency" disabled>
       <option value="" disabled selected>—</option>
-      <option value="NEVER">僅手動</option>
+      <option value="NEVER">手動召喚</option>
       <option value="MONTHLY">每月</option>
       <option value="QUARTERLY">每季</option>
       <option value="YEARLY">每年</option>
     </select>
-    <div class="update-tabs" role="group" aria-label="通知分類">
-      <button type="button" id="info-tab" aria-pressed="true">資料補齊</button>
-      <button type="button" id="sequel-tab" aria-pressed="false">續作推薦</button>
+    <div class="update-tabs" role="group" aria-label="情報分類">
+      <button type="button" id="info-tab" aria-pressed="true">補全資料</button>
+      <button type="button" id="sequel-tab" aria-pressed="false">打聽續作</button>
     </div>
   </div>
   <div id="info-settings" class="update-dates">
-    <button type="button" class="primary" id="update-now" disabled>補齊資料</button>
-    <span>上次檢查 <span id="update-last">—</span></span>
-    <span>下次檢查 <span id="update-next">—</span></span>
+    <button type="button" class="primary" id="update-now" disabled>補全資料</button>
+    <span>上回來訪 <span id="update-last">—</span></span>
+    <span>下回來訪 <span id="update-next">—</span></span>
   </div>
   <div id="sequel-settings" class="update-dates" hidden>
-    <button type="button" class="primary" id="sequel-now" disabled>搜尋續作</button>
-    <span>上次搜尋 <span id="sequel-last">—</span></span>
-    <span>下次搜尋 <span id="sequel-next">—</span></span>
+    <button type="button" class="primary" id="sequel-now" disabled>打聽續作</button>
+    <span>上回來訪 <span id="sequel-last">—</span></span>
+    <span>下回來訪 <span id="sequel-next">—</span></span>
   </div>
   <p id="update-feedback" role="status"></p>
   <div class="update-overview">
@@ -365,7 +373,7 @@
   </div>
   <div id="update-results"></div>
   <form method="dialog" class="actions dialog-actions">
-    <button autofocus>關閉</button>
+    <button autofocus title="離開">離開</button>
   </form>
 </dialog>
 <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
@@ -380,6 +388,7 @@
   <h2 id="edit-title"></h2>
   <form id="edit-form" class="stack spaced">
     <div class="stack" id="edit-fields"></div>
+    <p class="meta" role="status" hidden></p>
     <p class="text-danger" role="alert" hidden></p>
     <div class="actions dialog-actions">
       <button type="button" data-close-editor>取消</button>
@@ -388,7 +397,7 @@
   </form>
 </dialog>
 <button id="back-to-top" type="button" data-action="back-to-top" title="回到頂端" aria-label="回到頂端" hidden>↑</button>
-<p id="toast" class="toast" role="status" hidden></p>
+<button type="button" id="toast" class="toast" aria-live="polite" title="點擊關閉提示" hidden></button>
 <img id="search-cover-preview" alt="" hidden>
 <div id="search-title-preview" aria-hidden="true" hidden></div>
 <script type="module" src="./js/main.js"></script>
