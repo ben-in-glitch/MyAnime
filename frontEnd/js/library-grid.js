@@ -6,7 +6,9 @@
 import {
   byId,
   cloneTemplate,
+  disableUpcomingAction,
   hideCoverPreview,
+  isUpcoming,
   progressText,
   setButtonIds,
   setCover,
@@ -107,6 +109,10 @@ export function libraryPoster(show, season, code, pending, loadSeasonLogs) {
   if (average !== undefined) {
     rating.textContent = `★ ${average}`;
     rating.title = `系列平均評分 ${average}`;
+  }
+  if (isUpcoming(season)) {
+    disableUpcomingAction(increment);
+    return poster;
   }
   const complete = isComplete(season);
   increment.disabled = pending || complete;

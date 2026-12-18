@@ -671,6 +671,13 @@ select[data-rating-value]:not([data-rating-value=""]) {
 .season-dates { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .season-actions { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .season-actions [data-action="finish"] { background: var(--surface); }
+button.upcoming-action:disabled {
+  background: #f1f1f3;
+  border-color: #dedee2;
+  color: #686870;
+  opacity: 1;
+  cursor: not-allowed;
+}
 .series-card-wrap summary::-webkit-details-marker { display: none; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }

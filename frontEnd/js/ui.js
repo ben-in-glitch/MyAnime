@@ -59,13 +59,20 @@ export function save(message, refresh) {
   notify(message);
 }
 
-function isUpcoming(release) {
+export function isUpcoming(release) {
   const year = Number(release.year ?? release.seasonYear);
   const quarter = release.season ?? anilistQuarters[release.quarter];
   if (!year && !quarter) return true;
   const today = new Date();
   if (year !== today.getFullYear()) return year > today.getFullYear();
   return Object.values(anilistQuarters).indexOf(quarter) > Math.floor(today.getMonth() / 3);
+}
+
+export function disableUpcomingAction(button) {
+  button.disabled = true;
+  button.classList.add("upcoming-action");
+  button.title = "尚未上映";
+  if (button.dataset.action === "increment") button.textContent = "尚未上映";
 }
 
 export function setCover(root, season, title, release = null) {
