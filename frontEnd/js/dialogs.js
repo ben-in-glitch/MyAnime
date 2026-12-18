@@ -1,3 +1,8 @@
+/**
+ * Shared confirmation and editing dialogs.
+ * Open forms, run the supplied callback on submission, and display validation errors.
+ */
+
 import { byId } from "./ui.js";
 
 const confirmDialog = document.querySelector("#confirm");

@@ -1,9 +1,38 @@
-import { averageRating, closeLibraryDrawer, display, libraryPoster, renderLibraryDrawer, revealSeasonEditor } from "./library-grid.js";
+/**
+ * Library data, filtering, and watch history.
+ * Load series and seasons, render progress, and save changes to ratings and episode logs.
+ */
+
+import {
+  averageRating,
+  closeLibraryDrawer,
+  display,
+  libraryPoster,
+  renderLibraryDrawer,
+  revealSeasonEditor,
+} from "./library-grid.js";
 import { confirm, openEditor } from "./dialogs.js";
 import { nextEpisode, representativeSeason } from "./poster-season.js";
 import {
-  anilistQuarters, byId, cloneTemplate, dateToday, field, main, matchesTitle, meta, notify, options,
-  preserveTitleSelection, progressText, quarters, save, select, setButtonIds, setCover, textInput, watchedCount,
+  anilistQuarters,
+  byId,
+  cloneTemplate,
+  dateToday,
+  field,
+  main,
+  matchesTitle,
+  meta,
+  notify,
+  options,
+  preserveTitleSelection,
+  progressText,
+  quarters,
+  save,
+  select,
+  setButtonIds,
+  setCover,
+  textInput,
+  watchedCount,
 } from "./ui.js";
 
 const statuses = ["待看", "馬上看", "觀看中", "已看完", "棄番"];

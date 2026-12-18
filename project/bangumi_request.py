@@ -1,5 +1,7 @@
-import requests, time
 from unicodedata import normalize
+
+import requests
+from opencc import OpenCC
 
 URL = "https://api.bgm.tv"
 
@@ -53,7 +55,6 @@ def bangumi_search_anime(
             f"<{end_year:04d}-{end_month:02d}-01",
         ]
 
-    from opencc import OpenCC
     cc = OpenCC("s2twp")
     search_keywords = [keyword]
     has_kana = any(
@@ -142,7 +143,6 @@ def get_seasonal_anime(year: int, season: str):
             data = result["data"]
             for anime in data:
                 if "name_cn" in anime and anime["name_cn"]:
-                    from opencc import OpenCC
                     cc = OpenCC("s2twp")
                     anime["name_cn"] = cc.convert(anime["name_cn"])
             animes.extend(data)

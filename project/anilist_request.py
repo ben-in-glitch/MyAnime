@@ -1,11 +1,11 @@
-import requests, time
+import requests
 
 if __package__:
-    from .wikidata_request import get_chinese_titles
     from .bangumi_request import bangumi_search_anime
+    from .wikidata_request import get_chinese_titles
 else:
-    from wikidata_request import get_chinese_titles
     from bangumi_request import bangumi_search_anime
+    from wikidata_request import get_chinese_titles
 
 URL = "https://graphql.anilist.co"
 

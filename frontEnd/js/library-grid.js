@@ -1,4 +1,16 @@
-import { byId, cloneTemplate, hideCoverPreview, progressText, setButtonIds, setCover } from "./ui.js";
+/**
+ * Poster grid and detail drawer for the saved library.
+ * Build series cards, calculate ratings, and open the selected season for editing.
+ */
+
+import {
+  byId,
+  cloneTemplate,
+  hideCoverPreview,
+  progressText,
+  setButtonIds,
+  setCover,
+} from "./ui.js";
 import { centerTrack, setupTimeline } from "./search-grid.js";
 import { isComplete, nextEpisode } from "./poster-season.js";
 

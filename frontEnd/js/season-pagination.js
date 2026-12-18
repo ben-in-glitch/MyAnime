@@ -1,3 +1,8 @@
+/**
+ * Pagination for seasonal anime searches.
+ * Pace page requests, find the last available page, and choose page numbers for navigation.
+ */
+
 const probeGap = 500;
 const seriesGap = 1500;
 const clickDelay = 300;

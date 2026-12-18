@@ -1,3 +1,8 @@
+/**
+ * Update center for missing season details and sequel recommendations.
+ * Run scheduled or manual checks, display reports, and submit collection and blacklist choices.
+ */
+
 const reportColumns = [
   ["air_year", "上映年份"],
   ["air_season", "上映季度"],

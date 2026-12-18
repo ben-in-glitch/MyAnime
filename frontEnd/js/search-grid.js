@@ -1,3 +1,8 @@
+/**
+ * Poster grid interactions in the Explore view.
+ * Scroll the season timeline, update navigation arrows, and preview titles.
+ */
+
 import { byId, hideCoverPreview } from "./ui.js";
 
 export function inPosterGrid(card) {

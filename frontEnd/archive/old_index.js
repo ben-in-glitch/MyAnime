@@ -1,3 +1,8 @@
+/**
+ * Archived dashboard implementation.
+ * Manage the original watch list, search filters, editing dialogs, and episode history.
+ */
+
 //2026-01-16
 
 console.log("main.js loaded", Date.now())

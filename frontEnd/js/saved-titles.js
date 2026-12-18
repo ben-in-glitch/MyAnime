@@ -1,3 +1,8 @@
+/**
+ * Match search results to saved series.
+ * Find possible import destinations and identify unambiguous matches for the saved badge.
+ */
+
 // Resolve the whole series, including disabled (already collected) seasons.
 export function importTargetIds(originAnimeId, seasons, ownerOf) {
   if (originAnimeId) return [Number(originAnimeId)];
