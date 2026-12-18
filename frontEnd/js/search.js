@@ -1,12 +1,32 @@
+/**
+ * Explore anime by release season or title.
+ * Fetch and cache result pages, load Chinese titles, and mark entries already in the library.
+ */
+
 import { catalog, inLibrary, loadSavedAniListIds } from "./library.js";
 import { fetchChineseTitleStages } from "./title-api.js";
 import { findLastPage, pageNumbers, SeasonRequestBuffer } from "./season-pagination.js";
 import { releaseKey } from "./saved-titles.js";
 import {
-  handleSeriesToggle, populateImport, refreshImport, refreshSearchImports,
-  seriesPreviews, setSearchArtwork, setSearchCover, setSearchTitles,
+  handleSeriesToggle,
+  populateImport,
+  refreshImport,
+  refreshSearchImports,
+  seriesPreviews,
+  setSearchArtwork,
+  setSearchCover,
+  setSearchTitles,
 } from "./series-preview.js";
-import { anilistQuarters, byId, cloneTemplate, main, matchesTitle, meta, options, preserveTitleSelection } from "./ui.js";
+import {
+  anilistQuarters,
+  byId,
+  cloneTemplate,
+  main,
+  matchesTitle,
+  meta,
+  options,
+  preserveTitleSelection,
+} from "./ui.js";
 
 let seasonalResults = [];
 let seasonalRequest;

@@ -1,9 +1,33 @@
-import { applyLibraryFilter, clearLibraryFilters, handleLibraryAction, handleLibraryChange, libraryView, loadLibrary, updateLibraryFilterColors, updateLibrarySummary } from "./library.js";
+/**
+ * Dashboard entry point.
+ * Initialize the library and update center, switch views, and handle navigation and scrolling.
+ */
+
 import {
-  clearSearch, explore, findSeasons, getSeasonalAnime, changeSeasonPage, search,
-  searchExternalAnime, setSeasonFields,
+  applyLibraryFilter,
+  clearLibraryFilters,
+  handleLibraryAction,
+  handleLibraryChange,
+  libraryView,
+  loadLibrary,
+  updateLibraryFilterColors,
+  updateLibrarySummary,
+} from "./library.js";
+import {
+  changeSeasonPage,
+  clearSearch,
+  explore,
+  findSeasons,
+  getSeasonalAnime,
+  search,
+  searchExternalAnime,
+  setSeasonFields,
 } from "./search.js";
-import { importSelectedSeasons, refreshSearchImports, updateImportButton } from "./series-preview.js";
+import {
+  importSelectedSeasons,
+  refreshSearchImports,
+  updateImportButton,
+} from "./series-preview.js";
 import { byId, hideCoverPreview, main, notify } from "./ui.js";
 import { setupSearchGrid } from "./search-grid.js";
 import { setupLibraryGrid } from "./library-grid.js";

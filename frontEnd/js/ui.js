@@ -1,3 +1,8 @@
+/**
+ * Shared dashboard UI helpers.
+ * Build form controls, format watch progress, match titles, and display notifications and cover previews.
+ */
+
 export const main = document.querySelector("#main");
 export const byId = id => document.getElementById(id);
 export const cloneTemplate = id => byId(id).content.firstElementChild.cloneNode(true);

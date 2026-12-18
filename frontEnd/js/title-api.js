@@ -1,3 +1,8 @@
+/**
+ * Title lookup requests for search and import.
+ * Fetch Chinese titles from Wikidata, fill gaps via Bangumi, and match titles and air dates to AniList.
+ */
+
 async function fetchChineseTitles(entries, source, signal) {
   const params = new URLSearchParams({ source });
   const response = await fetch(`/lookup/anime_chinese_titles?${params}`, {

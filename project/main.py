@@ -1,29 +1,44 @@
+import os
+import secrets
 from contextlib import asynccontextmanager
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Annotated, Literal
 
-from .db import AnimeDB
-from fastapi import FastAPI, Query, Body, HTTPException
-from pydantic import BaseModel, ValidationError
-from requests import RequestException
-from datetime import date
+from fastapi import Body, FastAPI, HTTPException, Query, Security
 from fastapi.middleware.cors import CORSMiddleware
-from typing import Annotated,Literal
+from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+from requests import RequestException
+
+from . import anilist_request
+from .db import AnimeDB
+from .model import (
+    Anime,
+    AnimeTitleLookup,
+    AnimeUpdate,
+    AppSettingUpdate,
+    EpisodeFilters,
+    EpisodeLog,
+    EpisodeLogUpdate,
+    SeasonFilters,
+    SeasonStatus,
+    SeasonStatusUpdate,
+    SequelSelection,
+)
+from .services import (
+    InvalidSequelSelection,
+    ReportUnavailable,
+    SearchAnimeService,
+    SeasonConflict,
+    SeasonUpdateService,
+)
 from .validation import anime_fields, episode_fields, season_fields
 
-import project.anilist_request
-from .services import SearchAnimeService, StoreAnimeService
-from .wikidata_request import get_chinese_titles
-
-from .model import (
-    Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
-    EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,AppSettingUpdate,
-    UpdateReport
-)
-
 #2026-01-08
+admin_key = APIKeyHeader(name="X-Admin-Key")
 
+#-------- Application setup and lifespan ------------------------------
 db = AnimeDB()
 
 @asynccontextmanager
@@ -42,25 +57,11 @@ app.add_middleware(
 )
 
 
-StatusType = Literal["plan","next","watching","finished","quit"]
-# --------------------------------------index/set-up-----------------------------------------------
-
-
-@app.post("/init")
-def init():
-    initialized = db.init_db()
-    status = "database created and initialized" if initialized else "database already exists"
-    return {"init":initialized,
-            "status":status}
-
-@app.delete("/delete_db")
-def delete_db():
-    return db.remove_db()
-
-# --------------------------------------anime----------------------------------------------------
+#-------- Anime series ------------------------------------------------
 @app.get("/anime")
-def anime():
+def list_anime():
     return db.lookup_anime()
+
 
 @app.post("/anime")
 def create_anime(body: dict = Body(...)):
@@ -79,20 +80,18 @@ def update_anime(anime_id: int, body: dict = Body(...)):
 
     return {"status": "failed to update anime"}
 
+
 @app.delete("/anime/{anime_id}")
-def anime(anime_id:int):
+def delete_anime(anime_id: int):
     delete, anime_title = db.anime_delete(anime_id)
 
     status = f"{anime_title} was deleted successfully" if delete else "failed to delete anime"
 
     return {"status": status,
             "id":anime_id}
-# --------------------------------------season_status----------------------------------------------------
-@app.get("/anime/{anime_id:int}")
-def list_seasons(anime_id: int):
-    return db.lookup_season_status(SeasonFilters(anime_id=anime_id))
 
 
+#-------- Season records and watch status -----------------------------
 @app.post("/anime/{anime_id}/seasons")
 def create_season(anime_id: int, body: dict = Body(...)):
     season = SeasonStatus(anime_id=anime_id, **season_fields(body, creating=True))
@@ -113,7 +112,7 @@ def update_season(season_status_id: int, body: dict = Body(...)):
 
 
 @app.delete("/seasons/{season_status_id}")
-def season_status(season_status_id:int):
+def delete_season(season_status_id: int):
     delete, anime_info = db.season_status_delete(season_status_id)
     title, delete_season = anime_info if anime_info else (None,None)
 
@@ -123,7 +122,38 @@ def season_status(season_status_id:int):
             "season_status_id": season_status_id,
             "anime": title,
             "season": delete_season}
-# --------------------------------------episode_log----------------------------------------------------
+
+
+@app.get("/lookup/season_status")
+def lookup_season_status(
+    anime_id: int = None,
+    get_season: str = None,
+    status: str = None,
+    season_title: str = None,
+    total_episodes: int = None,
+    air_year: int = None,
+    air_season: str = None,
+    rate: int = None,
+):
+    status = status.lower() if status is not None else None
+    air_season = air_season.lower() if air_season is not None else None
+
+    try:
+        filters = SeasonFilters(
+            anime_id=anime_id, type=get_season, status=status, season_title=season_title,
+            total_episodes=total_episodes, air_year=air_year, air_season=air_season, rate=rate,
+        )
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail=error.errors(include_context=False)) from error
+    return db.lookup_season_status(filters)
+
+
+@app.get("/season/resolve")
+def resolve_season(season_id):
+    return db.lookup_season_resolve(season_id)
+
+
+#-------- Episode logs ------------------------------------------------
 @app.get("/seasons/{season_status_id}/episodes")
 def list_episodes(season_status_id: int):
     return db.lookup_episode_log(EpisodeFilters(season_status_id=season_status_id))
@@ -154,7 +184,7 @@ def update_episode(episode_id: int, body: dict = Body(...)):
 
 
 @app.delete("/episodes/{episode_id}")
-def episode_log(episode_id:int):
+def delete_episode(episode_id: int):
     delete,episode_info = db.episode_log_delete(episode_id)
     title, delete_season,delete_episode, episode_title = episode_info if episode_info else (None,None,None,None)
     
@@ -164,72 +194,9 @@ def episode_log(episode_id:int):
             "title": title,
             "season": delete_season,
             "episode": delete_episode}
-# --------------------------------------look_up----------------------------------------------------
-@app.get("/lookup/anime")
-def anime(title=""):
-    return db.lookup_anime(title)
 
-@app.get("/lookup/season_status")
-def season_status(anime_id:int = None,
-                  get_season:str = None,
-                  status:str = None,
-                  season_title:str = None,
-                  total_episodes:int = None,
-                  air_year:int = None,
-                  air_season:str = None,
-                  rate:int = None):
-    status = status.lower() if status is not None else None
-    air_season = air_season.lower() if air_season is not None else None
-    
-    try:
-        filters = SeasonFilters(
-            anime_id=anime_id, type=get_season, status=status, season_title=season_title,
-            total_episodes=total_episodes, air_year=air_year, air_season=air_season, rate=rate,
-        )
-    except ValidationError as error:
-        raise HTTPException(status_code=422, detail=error.errors(include_context=False)) from error
-    return db.lookup_season_status(filters)
 
-@app.get("/lookup/episode_log")
-def episode_log(season_status_id:int = None, get_episode:int = None,title:str = None, watch_date: date | None = None):
-    filters = EpisodeFilters(
-        season_status_id=season_status_id, episode=get_episode, episode_title=title, watch_date=watch_date,
-    )
-    return db.lookup_episode_log(filters)
-
-@app.get("/anime/resolve")
-def anime(title:str, get_season:str = None, get_episode:int = None):
-    return db.lookup_anime_resolve(AnimeResolveQuery(title=title, type=get_season, episode=get_episode))
-
-@app.get("/season/resolve")
-def season(season_id):
-    return db.lookup_season_resolve(season_id)
-
-@app.get("/episode/resolve")
-def episode(episode_id):
-    return db.lookup_episode_resolve(episode_id)
-
-# --------------------------------------others----------------------------------------------------
-@app.get("/count/status")
-def count(status:Annotated[StatusType,Query(...)]):
-    res = db.count_status(status)
-    return {status: res}
-
-@app.get("/count/watched_episodes")
-def count():
-    res = db.count_watched_episode()
-    return {"watched_episodes": res}
-
-@app.get("/count/episodes")
-def count(anime_id:int, season_status_id:int = None):
-    query = EpisodeCountQuery(anime_id=anime_id, season_status_id=season_status_id)
-    res = db.count_watched_episode(query)
-    total = db.count_total_episodes(query)
-    return {"anime_id":anime_id,
-            "season_status_id": season_status_id,
-            "total_episodes": total,
-            "watched_episodes": res}
-
+#-------- Seasonal browsing -------------------------------------------
 @app.get("/lookup/seasonal_anime")
 def lookup_seasonal_anime(
     year: int, season: str | None = None,
@@ -237,41 +204,12 @@ def lookup_seasonal_anime(
     ids_only: bool = False,
 ):
     try:
-        return project.anilist_request.seasonal_anime(year, season, page, ids_only=ids_only)
+        return anilist_request.seasonal_anime(year, season, page, ids_only=ids_only)
     except (RequestException, ValueError, KeyError) as error:
         raise HTTPException(status_code=502, detail="Unable to load AniList season") from error
 
 
-class AnimeTitleLookup(BaseModel):
-    id: int
-    native: str | None = None
-
-
-@app.post("/lookup/anime_chinese_titles")
-def lookup_anime_chinese_titles(
-    entries: Annotated[list[AnimeTitleLookup], Body(min_length=1, max_length=50)],
-    source: Literal["wikidata", "bangumi"] | None = None,
-):
-    if source == "bangumi":
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            titles = executor.map(
-                project.anilist_request.get_bangumi_chinese_title,
-                (entry.native for entry in entries),
-            )
-            return {entry.id: title for entry, title in zip(entries, titles) if title}
-
-    try:
-        if source == "wikidata":
-            return get_chinese_titles(list(dict.fromkeys(entry.id for entry in entries)))
-        animes = [{"id": entry.id, "title": {"native": entry.native}} for entry in entries]
-        translated = project.anilist_request.get_anime_chinese(animes)
-    except RequestException as error:
-        raise HTTPException(status_code=502, detail="Unable to load Chinese titles") from error
-    return {
-        anime["id"]: anime["title"]["chinese"]
-        for anime in translated if anime["title"].get("chinese")
-    }
-
+#-------- External title search and translation -----------------------
 @app.get("/lookup/anime_external_cn")
 def lookup_anime_external_chinese(
     title: str,
@@ -281,6 +219,7 @@ def lookup_anime_external_chinese(
     if season and year is None:
         raise HTTPException(status_code=422, detail="A season filter requires a year")
     return SearchAnimeService().search_title_chinese(title, year=year, season=season)
+
 
 @app.get("/lookup/anime_external_jp")
 def lookup_anime_external_japanese(anime, year_date):
@@ -297,80 +236,113 @@ def lookup_anime_external_japanese(anime, year_date):
             detail="AniList 暫時無法查詢，請稍後重試。",
         ) from error
 
+
+@app.post("/lookup/anime_chinese_titles")
+def lookup_anime_chinese_titles(
+    entries: Annotated[list[AnimeTitleLookup], Body(min_length=1, max_length=50)],
+    source: Literal["wikidata", "bangumi"] | None = None,
+):
+    try:
+        return SearchAnimeService().lookup_chinese_titles(entries, source)
+    except RequestException as error:
+        raise HTTPException(status_code=502, detail="Unable to load Chinese titles") from error
+
+
+#-------- Series preview ----------------------------------------------
 @app.get("/lookup/pick_anime")
 def lookup_pick_anime(anilist_id:int):
     return SearchAnimeService().search_quel(anilist_id, include_chinese=False)
+
+
+#-------- Update settings and schedules -------------------------------
+@app.get("/app_setting")
+def app_setting():
+    return db.get_app_setting()
+
+
+@app.patch("/app_setting")
+def patch_app_setting(data: AppSettingUpdate):
+    return db.update_app_setting_frequency(data)
+
+
+#-------- Missing season details and sequel discovery -----------------
+@app.post("/update_missing_season_info")
+def update_missing_season_info():
+    return SeasonUpdateService(db).update_missing_season_info()
+
+
+@app.post("/update_new_season")
+def update_new_season():
+    return SeasonUpdateService(db).update_new_season()
+
+
+#-------- Update reports ----------------------------------------------
+@app.get("/update_report")
+def update_report():
+    return SeasonUpdateService(db).get_update_reports()
+
+
+@app.delete("/update_report/{report_id}")
+def delete_update_report(report_id:int):
+    return db.delete_update_report(report_id)
+
+
+#-------- Sequel selection and batch submission -----------------------
+@app.post("/update_report/{report_id}/apply")
+def apply_sequel_report(report_id: int, choices: SequelSelection):
+    try:
+        return SeasonUpdateService(db).apply_sequel_report(report_id, choices)
+    except ReportUnavailable as error:
+        raise HTTPException(404, str(error)) from error
+    except InvalidSequelSelection as error:
+        raise HTTPException(422, str(error)) from error
+    except SeasonConflict as error:
+        raise HTTPException(409, str(error)) from error
+
+
+#-------- Unused by the current frontend (still registered) -----------
+@app.post("/init")
+def init():
+    initialized = db.init_db()
+    status = "database created and initialized" if initialized else "database already exists"
+    return {"init":initialized,
+            "status":status}
+
+
+@app.delete("/delete_db")
+def delete_db(password: str = Security(admin_key)):
+    expected = os.getenv("DELETE_DB_PASSWORD")
+
+    if not expected:
+        raise HTTPException(403, "Database deletion disabled")
+
+    if not secrets.compare_digest(password.encode(), expected.encode()):
+        raise HTTPException(403, "Invalid password")
+
+    return db.remove_db()
+
 
 @app.get("/lookup/anime_artwork")
 def lookup_anime_artwork(
     anilist_ids: Annotated[list[int], Query(min_length=1, max_length=50)],
 ):
     try:
-        return project.anilist_request.anime_artwork(list(dict.fromkeys(anilist_ids)))
+        return anilist_request.anime_artwork(list(dict.fromkeys(anilist_ids)))
     except (RequestException, ValueError, KeyError, TypeError) as error:
         raise HTTPException(status_code=502, detail="Unable to load AniList artwork") from error
 
-@app.post("/store_anime")
-def store_anime(anilist_id:int):
-    collection = SearchAnimeService().search_quel(anilist_id)
-    return StoreAnimeService(db).save_collection(collection)
 
-@app.post("/update_missing_season_info")
-def update_missing_season_info():
-    missing_info = db.lookup_missing_season_info()
-    source_ids = {season.id: season.anilist_id for season in missing_info}
+@app.post("/blacklist")
+def insert_blacklist(anilist_id):
+    return db.insert_sequel_blacklist(anilist_id)
 
-    new_info = SearchAnimeService().update_missing_season_info(missing_info)
-    res = []
-    with db.get_connection(immediate=True) as conn:
-        # A user or another tab may have filled these fields during the AniList requests.
-        current = db.lookup_missing_season_info(connection=conn) if new_info else []
-        seasons = {season.id: season for season in current}
-        for data in new_info:
-            season = seasons.get(data.id)
-            if not season or season.anilist_id != source_ids.get(data.id):
-                continue
-            updates = {
-                field: value for field, value in data.model_dump(
-                    include={"season_title", "air_year", "air_season", "total_episodes"},
-                    exclude_unset=True, exclude_none=True,
-                ).items() if getattr(season, field) in (None, "")
-            }
-            if not updates:
-                continue
-            patch = SeasonStatusUpdate(id=data.id, **updates)
-            if not db.season_status_update(patch, connection=conn):
-                raise RuntimeError("Failed to update season")
-            res.append({
-                "id": data.id,
-                "anime_title": season.anime_title,
-                "season_title": patch.season_title or season.season_title or season.season_title_jp or season.season_title_en,
-                "updates": updates,
-            })
-        if res:
-            if not db.insert_update_report(UpdateReport(content=res), connection=conn):
-                raise RuntimeError("Failed to save update report")
-        if not db.update_last_update_check(connection=conn):
-            raise RuntimeError("Failed to update last check")
 
-    return res
+@app.delete("/delete_blacklist/{anilist_id}")
+def delete_blacklist(anilist_id):
+    return db.remove_sequel_blacklist(anilist_id)
 
-@app.get("/app_setting")
-def app_setting():
-    return db.get_app_setting()
 
-@app.patch("/app_setting")
-def patch_app_setting(data: AppSettingUpdate):
-    return db.update_app_setting(data)
-
-@app.get("/update_report")
-def update_report():
-    return db.get_update_report()
-
-@app.delete("/update_report/{report_id}")
-def delete_update_report(report_id:int):
-    return db.delete_update_report(report_id)
-#-----------------staticfiles---------------------------------------
+#-------- Frontend static files ---------------------------------------
 class FrontendFiles(StaticFiles):
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)

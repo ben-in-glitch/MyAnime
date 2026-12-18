@@ -1,4 +1,17 @@
-import { applyLibraryFilter, catalog, inLibrary, library, loadSavedAniListIds, savedAnimeId, tracked } from "./library.js";
+/**
+ * Series preview and season import.
+ * Match Bangumi titles to AniList, load related seasons, and add selected entries to the library.
+ */
+
+import {
+  applyLibraryFilter,
+  catalog,
+  inLibrary,
+  library,
+  loadSavedAniListIds,
+  savedAnimeId,
+  tracked,
+} from "./library.js";
 import { fetchAniListMatch, fetchChineseTitleStages } from "./title-api.js";
 import { anilistQuarters, byId, cloneTemplate, notify, setCover } from "./ui.js";
 import { centerTimeline, inPosterGrid, updateSeriesHeading } from "./search-grid.js";

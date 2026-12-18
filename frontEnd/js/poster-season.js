@@ -1,3 +1,8 @@
+/**
+ * Season selection for library posters.
+ * Check completion, choose a representative season, and determine the next episode.
+ */
+
 export function isComplete(season) {
   if (season.status === "已看完") return true;
   if (!(season.total > 0)) return false;

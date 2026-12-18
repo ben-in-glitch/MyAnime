@@ -1,3 +1,8 @@
+/**
+ * Update center for missing season details and sequel recommendations.
+ * Run scheduled or manual checks, display reports, and submit collection and blacklist choices.
+ */
+
 const reportColumns = [
   ["air_year", "上映年份"],
   ["air_season", "上映季度"],
@@ -45,16 +50,27 @@ export function setupSeasonUpdates(reloadLibrary) {
   const frequency = byId("update-frequency");
   const feedback = byId("update-feedback");
   const now = byId("update-now");
+  const search = byId("sequel-now");
   const summary = byId("update-summary");
   const results = byId("update-results");
+  // The submit bar can wrap on narrow screens or when the selection changes.
+  const barObserver = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      const height = target.getBoundingClientRect().height;
+      if (height) target.parentElement.style.setProperty("--report-bar-height", height + "px");
+    }
+  });
   const reportStatus = byId("report-status");
   let reportVersion = 0;
   let savedFrequency = "";
   let checking = false;
   let unread = false;
-  let due = false;
+  let infoDue = false;
+  let sequelDue = false;
+
 
   function syncBell() {
+    const due = infoDue || sequelDue;
     bell.querySelector(".spinner").hidden = !checking;
     bell.setAttribute("aria-busy", String(checking));
     bell.classList.toggle("unread", unread);
@@ -67,22 +83,27 @@ export function setupSeasonUpdates(reloadLibrary) {
   function setBusy(busy) {
     frequency.disabled = busy;
     now.disabled = busy;
+    search.disabled = busy;
   }
 
   async function loadSettings() {
     try {
       const settings = await request("/app_setting");
       savedFrequency = settings.frequency;
+      byId("sequel-last").textContent = settings.last_new_check || "尚未搜尋";
       frequency.value = savedFrequency;
-      due = settings.update_required;
+      infoDue = settings.update_required;
+      sequelDue = settings.sequel_required;
+      const nextLabel = (required, next) => savedFrequency === "NEVER" ? "已停用" : required ? "已到期" : next;
       byId("update-last").textContent = settings.last_update_check || "尚未檢查";
-      byId("update-next").textContent = savedFrequency === "NEVER" ? "已停用"
-        : due ? "已到期" : settings.next_update;
+      byId("update-next").textContent = nextLabel(infoDue, settings.next_update);
+      byId("sequel-next").textContent = nextLabel(sequelDue, settings.next_sequel);
       syncBell();
       return true;
     } catch (error) {
       console.warn(error);
       byId("update-next").textContent = "—";
+      byId("sequel-next").textContent = "—";
       feedback.textContent = "無法讀取最新設定，請重新整理頁面。";
       return false;
     }
@@ -134,6 +155,151 @@ export function setupSeasonUpdates(reloadLibrary) {
     return card;
   }
 
+  function renderSequels(report, day, time) {
+    const card = document.createElement("article");
+    card.dataset.report = report.id;
+    card.className = "sequel-report";
+    card.innerHTML = `
+      <div class="report-bar">
+        <h3></h3>
+        <button type="button"></button>
+      </div>
+      `;
+    card.querySelector("h3").textContent = `${day}　${time} · 續作推薦`;
+    const submit = card.querySelector("button");
+    const groups = new Map();
+    const rows = report.content.map(item => {
+      const season = item.season?.toLowerCase();
+      const label = [item.seasonYear, seasons[season]].filter(Boolean).join(" · ") || "未定檔";
+      if (!groups.has(label)) {
+        const section = document.createElement("section");
+        section.innerHTML = `<div class="sequel-heading">
+          <h4></h4><small></small><button type="button"></button>
+        </div>`;
+        section.querySelector("h4").textContent = label;
+        const toggle = section.querySelector("button");
+        const inputs = [];
+        toggle.onclick = () => {
+          const select = inputs.some(input => !input.disabled && !input.checked);
+          for (const input of inputs) if (!input.disabled) input.checked = select;
+          sync();
+        };
+        const order = (item.seasonYear || 9999) * 4 + Object.keys(seasons).indexOf(season);
+        groups.set(label, { section, toggle, inputs, order });
+      }
+      const group = groups.get(label);
+      const row = document.createElement("div");
+      row.className = "sequel-row";
+      row.innerHTML = `<input type="checkbox" checked>
+        <div><a target="_blank" rel="noopener noreferrer"></a><small></small></div>
+        <span class="sequel-format"></span>
+        <button type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+            <g><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></g>
+            <path d="M9 4 3 10l6 6M4 10h10a5 5 0 0 1 0 10h-4"/>
+          </svg>
+        </button>`;
+      const add = row.querySelector("input");
+      group.inputs.push(add);
+      const block = row.querySelector("button");
+      const names = [...new Set([item.title, item.title_jp, item.title_en]
+        .map(name => name?.trim()).filter(Boolean))];
+      const [title = "#" + item.id, alternate] = names;
+      const link = row.querySelector("a");
+      link.href = "https://anilist.co/anime/" + item.id;
+      link.textContent = title;
+      link.title = title;
+      const subtitle = row.querySelector("small");
+      const series = item.anime_title?.trim();
+      subtitle.textContent = [...new Set([series, alternate])].filter(name => name && name !== title).join(" · ");
+      subtitle.title = subtitle.textContent;
+      row.querySelector(".sequel-format").textContent = item.format || "";
+      add.setAttribute("aria-label", "收藏 " + title);
+      block.title = "加入黑名單";
+      block.setAttribute("aria-label", "黑名單 " + title);
+      let previous = true;
+      block.onclick = () => {
+        if (!add.disabled) previous = add.checked;
+        add.disabled = !add.disabled;
+        add.checked = add.disabled ? false : previous;
+        block.setAttribute("aria-pressed", String(add.disabled));
+        block.title = add.disabled ? "復原" : "加入黑名單";
+        sync();
+      };
+      add.onchange = sync;
+      group.section.append(row);
+      return { id: item.id, add };
+    });
+    for (const { section, inputs } of [...groups.values()].sort((a, b) => a.order - b.order)) {
+      section.querySelector("small").textContent = `· ${inputs.length} 部`;
+      card.append(section);
+    }
+    function sync() {
+      for (const { toggle, inputs } of groups.values()) {
+        const available = inputs.filter(input => !input.disabled);
+        toggle.disabled = !available.length;
+        toggle.textContent = available.length && available.every(input => input.checked) ? "取消本季" : "選取本季";
+      }
+      const count = rows.filter(r => r.add.checked).length;
+      const blocked = rows.filter(r => r.add.disabled).length;
+      submit.textContent = `送出 · 收藏 ${count}` + (blocked ? ` · 黑名單 ${blocked}` : "");
+    }
+    sync();
+    submit.onclick = async () => {
+      const selected = rows.filter(r => r.add.checked).map(r => r.id);
+      const blacklist = rows.filter(r => r.add.disabled).map(r => r.id);
+      card.inert = true;
+      submit.disabled = true;
+      try {
+        const result = await request(`/update_report/${report.id}/apply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ selected, blacklist }),
+        });
+        card.remove();
+        feedback.textContent = `已收藏 ${result.added} 部，加入黑名單 ${result.blocked} 部。`;
+        await loadReports();
+        if (result.added) {
+          try { await reloadLibrary(); }
+          catch { feedback.textContent += " 請重新整理收藏庫。"; }
+        }
+      } catch (error) {
+        console.warn(error);
+        feedback.textContent = "無法確認送出結果，請重新開啟更新中心查看。";
+        card.inert = false;
+        submit.disabled = false;
+      }
+    };
+    return card;
+  }
+
+  const infoTab = byId("info-tab");
+  const sequelTab = byId("sequel-tab");
+  let showingSequels = false;
+  const messages = ["", ""];
+
+  function showReports(sequels) {
+    showingSequels = sequels;
+    summary.textContent = messages[Number(sequels)];
+    infoTab.setAttribute("aria-pressed", String(!sequels));
+    sequelTab.setAttribute("aria-pressed", String(sequels));
+    byId("info-settings").hidden = sequels;
+    byId("sequel-settings").hidden = !sequels;
+    let count = 0;
+    for (const card of results.children) {
+      card.hidden = card.classList.contains("sequel-report") !== sequels;
+      if (!card.hidden) count++;
+    }
+    results.scrollTop = 0;
+    reportStatus.textContent = count ? "" : "目前沒有未讀通知";
+  }
+  for (const tab of [infoTab, sequelTab]) {
+    tab.onclick = () => {
+      feedback.textContent = "";
+      showReports(tab === sequelTab);
+    };
+  }
+
   async function loadReports() {
     const version = ++reportVersion;
     try {
@@ -145,17 +311,41 @@ export function setupSeasonUpdates(reloadLibrary) {
         const stamp = new Date(report.created_at.replace(" ", "T") + "Z");
         const day = stamp.toLocaleDateString("zh-TW");
         const time = stamp.toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
-        nodes.push(renderReport(report, day, time));
+        if (report.type === "new") {
+          // Keep pending choices when another report is processed.
+          nodes.push(results.querySelector(`[data-report="${report.id}"]`) ?? renderSequels(report, day, time));
+        } else {
+          nodes.push(renderReport(report, day, time));
+        }
       }
+      barObserver.disconnect();
       results.replaceChildren(...nodes);
+      results.querySelectorAll(".sequel-report .report-bar").forEach(bar => barObserver.observe(bar));
       unread = reports.length > 0;
-      reportStatus.textContent = unread ? `未讀通知（${reports.length}）` : "目前沒有未讀通知";
+      const total = reports.filter(r => r.type === "new").length;
+      infoTab.textContent = "資料補齊" + (reports.length > total ? ` (${reports.length - total})` : "");
+      sequelTab.textContent = "續作推薦" + (total ? ` (${total})` : "");
+      showReports(showingSequels);
       syncBell();
     } catch (error) {
       if (version !== reportVersion) return;
       console.warn(error);
       reportStatus.textContent = "無法取得最新通知，請重新開啟更新中心。";
     }
+  }
+
+  if (!("closedBy" in dialog)) {
+    const outside = event => {
+      const rect = dialog.getBoundingClientRect();
+      return event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom);
+    };
+    let startedOutside = false;
+    dialog.addEventListener("pointerdown", event => { startedOutside = outside(event); });
+    dialog.addEventListener("click", event => {
+      if (startedOutside && outside(event)) dialog.close();
+      startedOutside = false;
+    });
   }
 
   bell.addEventListener("click", () => {
@@ -176,8 +366,8 @@ export function setupSeasonUpdates(reloadLibrary) {
       if (saved !== true) throw new Error("Setting was not saved");
       savedFrequency = value;
       feedback.textContent = "已儲存更新頻率。";
-      if (await loadSettings() && due) {
-        feedback.textContent = "已儲存。下次開啟時會自動檢查，也可以立即檢查。";
+      if (await loadSettings() && (infoDue || sequelDue)) {
+        feedback.textContent = "已儲存。下次開啟時會自動檢查到期的項目。";
       }
     } catch (error) {
       console.warn(error);
@@ -188,29 +378,36 @@ export function setupSeasonUpdates(reloadLibrary) {
     }
   });
 
-  async function check() {
+  async function check(sequels) {
     setBusy(true);
     checking = true;
     syncBell();
     feedback.textContent = "";
-    summary.textContent = "正在比對 AniList 資料，可關閉視窗繼續使用。";
+    const status = text => {
+      messages[Number(sequels)] = text;
+      if (showingSequels === sequels) summary.textContent = text;
+    };
+    status(sequels ? "搜尋中…" : "正在比對 AniList 資料，可關閉視窗繼續使用。");
     try {
-      const rows = await request("/update_missing_season_info", { method: "POST" });
-      summary.textContent = rows.length ? `已補齊 ${rows.length} 筆動畫資料`
-        : "檢查完成，目前沒有可補齊的資料。";
+      const path = sequels ? "/update_new_season" : "/update_missing_season_info";
+      const rows = await request(path, { method: "POST" });
+      if (sequels) {
+        status(rows.length ? "" : "沒有找到新續作。");
+      } else {
+        status(rows.length ? `已補齊 ${rows.length} 筆動畫資料` : "檢查完成，目前沒有可補齊的資料。");
+      }
       if (rows.length) unread = true;
-      due = false;
       await Promise.all([loadSettings(), loadReports()]);
-      if (rows.length) {
+      if (!sequels && rows.length) {
         try {
           await reloadLibrary();
         } catch {
-          summary.textContent += "。清單載入失敗，請重新整理頁面。";
+          status("資料已補齊，請重新整理清單。");
         }
       }
     } catch (error) {
       console.warn(error);
-      summary.textContent = "無法完成更新，請稍後再試。";
+      status(sequels ? "續作搜尋失敗，請稍後再試。" : "無法完成更新，請稍後再試。");
     } finally {
       checking = false;
       syncBell();
@@ -218,13 +415,14 @@ export function setupSeasonUpdates(reloadLibrary) {
     }
   }
 
-  now.addEventListener("click", () => {
-    if (!now.disabled) check();
-  });
+  now.addEventListener("click", () => check(false));
+  search.addEventListener("click", () => check(true));
 
   async function startup() {
-    const loaded = await loadSettings();
-    if (loaded && due && savedFrequency !== "NEVER") return check();
+    if (await loadSettings()) {
+      if (infoDue) await check(false);
+      if (sequelDue) await check(true);
+    }
     setBusy(false);
   }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyAnime|Dashboard</title>
-<link rel="stylesheet" href="./main.css?v=layout-28">
+<link rel="stylesheet" href="./main.css?v=layout-33">
 <link rel="stylesheet" href="./search-grid.css?v=compact-timeline-3">
 <link rel="stylesheet" href="./library-grid.css?v=season-scores-2">
 </head>
@@ -332,7 +332,7 @@
     </td>
   </tr>
 </template>
-<dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-summary">
+<dialog id="update-dialog" closedby="any" aria-labelledby="update-title" aria-describedby="update-summary">
   <div class="update-heading">
     <h2 id="update-title">更新中心</h2>
     <label for="update-frequency">自動檢查</label>
@@ -343,10 +343,20 @@
       <option value="QUARTERLY">每季</option>
       <option value="YEARLY">每年</option>
     </select>
-    <div class="update-dates">
-      <span>上次檢查 <span id="update-last">—</span></span>
-      <span>下次檢查 <span id="update-next">—</span></span>
+    <div class="update-tabs" role="group" aria-label="通知分類">
+      <button type="button" id="info-tab" aria-pressed="true">資料補齊</button>
+      <button type="button" id="sequel-tab" aria-pressed="false">續作推薦</button>
     </div>
+  </div>
+  <div id="info-settings" class="update-dates">
+    <button type="button" class="primary" id="update-now" disabled>補齊資料</button>
+    <span>上次檢查 <span id="update-last">—</span></span>
+    <span>下次檢查 <span id="update-next">—</span></span>
+  </div>
+  <div id="sequel-settings" class="update-dates" hidden>
+    <button type="button" class="primary" id="sequel-now" disabled>搜尋續作</button>
+    <span>上次搜尋 <span id="sequel-last">—</span></span>
+    <span>下次搜尋 <span id="sequel-next">—</span></span>
   </div>
   <p id="update-feedback" role="status"></p>
   <div class="update-overview">
@@ -356,7 +366,6 @@
   <div id="update-results"></div>
   <form method="dialog" class="actions dialog-actions">
     <button autofocus>關閉</button>
-    <button type="button" class="primary" id="update-now" disabled>立即檢查</button>
   </form>
 </dialog>
 <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-copy">

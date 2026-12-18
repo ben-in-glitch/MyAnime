@@ -135,26 +135,22 @@ class EpisodeLogUpdate(EpisodeFilters):
     id: int
 
 
-class AnimeResolveQuery(BaseModel):
-    title: str
-    type: str | None = None
-    episode: int | None = None
+class AnimeTitleLookup(BaseModel):
+    id: int
+    native: str | None = None
 
-
-class SeasonWatchQuery(BaseModel):
-    anime_id: int
-    type: str
-
-
-class EpisodeCountQuery(BaseModel):
-    anime_id: int | None = None
-    season_status_id: int | None = None
 
 class AppSettingUpdate(BaseModel):
     frequency:Literal["NEVER", "MONTHLY", "QUARTERLY", "YEARLY"]
 
+class SequelSelection(BaseModel):
+    selected: set[int]
+    blacklist: set[int]
+
+
 class UpdateReport(BaseModel):
     id:int | None = None
+    type: Literal["update", "new"]
     created_at: datetime | None = None
     content: list[dict]
 
