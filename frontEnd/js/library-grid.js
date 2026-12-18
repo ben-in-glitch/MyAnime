@@ -85,7 +85,7 @@ export function libraryPoster(show, season, code, pending, loadSeasonLogs) {
   const trigger = poster.querySelector(".poster-open");
   trigger.setAttribute("aria-expanded", String(display.showId === show.id));
   trigger.querySelector("strong").textContent = show.title;
-  setCover(trigger.querySelector("[data-cover]"), { cover: season?.cover || show.cover }, show.title);
+  setCover(trigger.querySelector("[data-cover]"), { cover: season?.cover || show.cover }, show.title, season);
   const increment = poster.querySelector(".poster-increment");
   const subtitle = poster.querySelector(".poster-season");
   const rating = poster.querySelector(".poster-rating");
@@ -155,7 +155,8 @@ export function renderLibraryDrawer(show, seasons, active, row, stats, statusCod
     item.setAttribute("aria-current", String(active === season));
     item.querySelector(".timeline-date").textContent =
       [season.year, season.quarter && `${season.quarter}季`].filter(Boolean).join(" ") || "播出未定";
-    setCover(item.querySelector("[data-cover]"), season, season.title);
+    const cover = item.querySelector("[data-cover]");
+    setCover(cover, season, season.title, season);
     item.querySelector("strong").textContent = season.title;
     item.querySelector(".timeline-meta").textContent = progressText(season);
     const score = item.querySelector(".season-score");

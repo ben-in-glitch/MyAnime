@@ -59,10 +59,25 @@ export function save(message, refresh) {
   notify(message);
 }
 
-export function setCover(root, season, title) {
+function isUpcoming(release) {
+  const year = Number(release.year ?? release.seasonYear);
+  const quarter = release.season ?? anilistQuarters[release.quarter];
+  if (!year && !quarter) return true;
+  const today = new Date();
+  if (year !== today.getFullYear()) return year > today.getFullYear();
+  return Object.values(anilistQuarters).indexOf(quarter) > Math.floor(today.getMonth() / 3);
+}
+
+export function setCover(root, season, title, release = null) {
   root.innerHTML = cover(season, title);
   const thumbnail = root.querySelector("img");
   if (thumbnail) thumbnail.dataset.previewSrc = season.previewCover || thumbnail.src;
+  if (release && isUpcoming(release)) {
+    const badge = document.createElement("span");
+    badge.className = "upcoming-badge";
+    badge.textContent = "未上映";
+    root.append(badge);
+  }
 }
 
 const coverPreview = byId("search-cover-preview");
