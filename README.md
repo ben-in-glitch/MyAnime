@@ -136,6 +136,12 @@ Please contact me if any feature or content infringes on your rights or conflict
 - ChatGPT helped answer my programming questions. Jerry contributed project ideas and coding suggestions.
 - The earlier frontend used stock photography from [Unsplash](https://unsplash.com/).
 
+### Reflections on working with AI
+
+Starting with v2.0, working with ChatGPT felt a bit like being on a two-person team. I'd describe a feature and how I wanted to use it. ChatGPT would build the interface and tell me what data it needed, and I'd write the API. Sometimes I built the backend first, only to discover when we connected the two that my API returned data in a different format than the frontend expected.
+
+That back-and-forth was where I learned the most. We'd trace a bug to a particular field, discuss which side should change, and try again. Watching an idea in my head become a feature I could use every day showed me how much we could accomplish by dividing the work and solving problems together.
+
 ## Version history and personal notes
 
 ### v1.0 · Keeping a watch log | February 2026
