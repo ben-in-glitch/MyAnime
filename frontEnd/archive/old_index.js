@@ -1,3 +1,8 @@
+/**
+ * Archived dashboard implementation.
+ * Manage the original watch list, search filters, editing dialogs, and episode history.
+ */
+
 //2026-01-16
 
 console.log("main.js loaded", Date.now())
@@ -93,7 +98,7 @@ async function count_watched(){
 function random_img(){
     const imgs=[];
     for (let i=1; i<12;i++){
-        imgs.push(`img/img${i}.jpg`);
+        imgs.push(`../img/img${i}.jpg`);
     }
     const shuffled = imgs.sort(()=> Math.random() -0.5);
     document.querySelector("#img1").src = shuffled[0]
@@ -207,7 +212,7 @@ async function update_season(season_id){
         data[key] = document.querySelector("#update_"+key).value
     }
 
-    if(res){await fetch(`seasons/${season_id}`,{
+    if(res){await fetch(`/seasons/${season_id}`,{
                                         method:"PATCH",
                                         headers:{"Content-Type": "application/json"},
                                         body:JSON.stringify(data)
@@ -365,7 +370,7 @@ async function status_search(){
         if(key==="get_season"){key="season"}
         document.querySelector("#input_"+key).value = "";
     }
-    const url = "lookup/season_status?" + params.toString();
+    const url = "/lookup/season_status?" + params.toString();
     const response = await fetch(url);
     let res = await response.json();
     document.querySelector("#status_thead").style.display=""

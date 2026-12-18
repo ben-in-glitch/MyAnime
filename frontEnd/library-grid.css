@@ -1,0 +1,150 @@
+[data-view="library"] > .between { margin-bottom: 12px; }
+#status-filters button { display: inline-flex; align-items: center; gap: 7px; }
+#status-filters button span {
+  min-width: 1.5rem;
+  padding-inline: 5px;
+  border-radius: 999px;
+  background: #42263a12;
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+#status-filters :is([data-watch-status="next"], [data-id="全部"][aria-pressed="true"]) span {
+  background: #ffffff38;
+}
+#library-results[data-layout="grid"] #library-groups { align-items: stretch; }
+.library-poster {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid #e8d3df;
+  border-radius: 16px;
+  box-shadow: 0 3px 10px rgb(66 38 58 / 8%);
+  overflow: hidden;
+}
+.library-poster:has([aria-expanded="true"]) {
+  border-color: var(--berry);
+  box-shadow: 0 0 0 2px var(--berry), 0 5px 16px rgb(161 47 99 / 16%);
+}
+.poster-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  position: relative;
+  text-align: left;
+  align-items: stretch;
+  padding: 0 0 10px;
+  background: transparent;
+  border: none;
+  font-size: 1rem;
+}
+.poster-open:focus-visible { outline-offset: -4px; }
+.poster-open [data-cover] { overflow: hidden; }
+.poster-open strong {
+  margin: 12px 12px 4px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.poster-open .meta {
+  margin: 0 12px 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .82rem;
+  font-weight: 500;
+}
+.poster-state, .poster-rating {
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: .76rem;
+  font-weight: 700;
+  align-self: start;
+}
+.poster-open :is(.poster-state, .poster-rating) {
+  position: absolute;
+  top: 9px;
+  box-shadow: var(--shadow-sm);
+}
+.poster-open .poster-state { left: 9px; }
+.poster-rating { right: 9px; background: var(--surface); color: var(--berry); }
+.poster-open .season-progress { margin: auto 12px 0; flex: none; }
+.poster-increment { margin: 0 12px 12px; color: var(--berry); background: var(--pink); }
+.poster-increment:hover:enabled { background: var(--berry); color: white; }
+#library-drawer .search-season { font-weight: 500; text-align: start; }
+#library-drawer .search-season[aria-current="true"] .timeline-date { color: var(--berry); font-weight: 800; }
+#library-drawer .search-season[aria-current="true"] strong::before { content: "✓ "; color: var(--berry); }
+.season-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  gap: 3px;
+}
+.season-score { color: var(--berry); font-size: .85rem; font-weight: 700; white-space: nowrap; }
+#library-drawer [data-season-editor] { margin-top: 16px; container-type: inline-size; }
+#library-drawer .season { display: flex; flex-direction: column; align-items: stretch; gap: 12px; border: 1px solid var(--line); }
+#library-drawer .season-cover { display: none; }
+#library-drawer .season-overview { grid-template-columns: minmax(0, 1fr); }
+#library-drawer .season-actions { justify-content: flex-end; }
+#library-drawer .season-info { flex-direction: column; align-items: stretch; }
+#library-drawer .season-progress { flex: none; }
+@container (max-width: 600px) {
+  #library-drawer .season-actions { gap: 4px; }
+  #library-drawer .season-actions > [aria-hidden] { display: none; }
+  #library-drawer .season-actions .card-options > summary { width: 32px; height: 32px; }
+  #library-drawer .season-actions button { padding-inline: .45rem; }
+}
+@container (width < 490px) {
+  #library-drawer .season-overview { position: relative; }
+  #library-drawer .season-copy { padding-right: 36px; min-height: 32px; }
+  #library-drawer .season-actions .card-options { position: absolute; top: 0; right: 0; }
+}
+@container (min-width: 490px) {
+  #library-drawer .season { gap: 8px; padding: 14px 16px; }
+  #library-drawer .season-overview { grid-template-columns: minmax(0, 1fr) auto; }
+  #library-drawer .season-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 20px;
+  }
+  #library-drawer .season-metadata { gap: 4px 8px; }
+  #library-drawer .season-progress { width: 100%; }
+}
+#library-drawer .search-import-actions { justify-content: start; }
+#library-drawer [data-action="delete-show"] { margin-left: auto; }
+body:has(#library-drawer:not([hidden])) .toast { z-index: 6; bottom: 86px; pointer-events: none; }
+
+@media (hover: hover) {
+  .library-poster:not(:has([aria-expanded="true"])):hover {
+    border-color: #d69ab8;
+    box-shadow: 0 8px 22px rgb(161 47 99 / 16%);
+  }
+  #library-drawer .search-season:hover strong { text-decoration: underline; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #library-drawer:not([hidden]) { animation: preview-enter .2s ease-out; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .library-poster, .poster-open img { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+  .library-poster:not(:has([aria-expanded="true"])):hover { transform: translateY(-4px); }
+  .poster-open:hover img { transform: scale(1.03); }
+}
+@media (max-width: 580px) {
+  #status-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  #status-filters button { justify-content: center; gap: 3px; padding: 3px; font-size: .8rem; }
+  #status-filters button span { min-width: 1.2rem; padding-inline: 3px; }
+  .poster-open { font-size: .9rem; }
+  .poster-state, .poster-rating { padding-inline: 6px; font-size: .7rem; }
+  #library-drawer .search-import-actions { gap: 6px; }
+  #library-drawer .search-import-actions button { padding-inline: 6px; font-size: .8rem; }
+}
+@media (max-width: 800px) {
+  #library-drawer.search-import { height: min(82dvh, 740px); }
+  #library-drawer .search-season { flex-basis: 102px; }
+  #library-drawer .preview-titles { max-height: 16dvh; }
+}

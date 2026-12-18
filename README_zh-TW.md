@@ -1,104 +1,187 @@
-## MyAnime – 動畫觀看紀錄系統 (Anime Watch Tracker)
+# MyAnime 2.0 · 我的動畫清單
+
 [English](README.md) | [繁體中文](README_zh-TW.md)
 
-這是一個簡單的動畫觀看紀錄專案，前端使用 HTML/CSS/JS，後端使用 FastAPI + SQLite。  
-This is a simple anime watch tracking project with a frontend built in HTML/CSS/JS and a backend using FastAPI + SQLite.
+**「上次看到第幾集？」「這部是不是要出下一季了？」**
 
----
+MyAnime 是我為自己做的本機動畫收藏工具。看完一集，在封面按一下「+1 集」。想找下一部，就到「探索動畫」逛逛。以前追過的作品如果要出續作，也能在更新中心看到。
 
-### 功能 (Features)
+目前開發到 **v2.0**，介面使用繁體中文。收藏、評分和觀看紀錄都存在自己的電腦上，無須登入外部帳號。
 
-- 動畫、Season、Episode 的 CRUD  
-  CRUD for Anime, Season, and Episode
-- 搜尋與基本篩選功能  
-  Search and filter functionality
-- 評分與觀看狀態管理  
-  Rating and watch status tracking
-- 前端互動頁面（index.html）  
-  Interactive frontend (index.html)
+## 2.0 可以做什麼？
 
----
+### 探索動畫
 
-### 環境需求 (Requirements)
+- 輸入片名搜尋，或沿著季度時間軸瀏覽新番。查到作品後，可以先看前傳、續作和劇場版，再勾選想加入待看的項目。
+- 系列裡已收藏的季度會有標記。想補齊某部動畫時，可以沿用原本的系列，只加入缺少的幾季。
+- 作品資料、系列關係和封面來自 AniList，中文片名搭配 Wikidata、Bangumi 和 OpenCC 處理。
 
-- Python 3.10+
-- FastAPI
-- uvicorn
-- SQLite3（Python 內建）  
-  SQLite3 is built-in with Python
+### 我的清單
 
----
+- **待看、馬上看、觀看中、已看完、棄番**。用觀看狀態整理清單，再依片名、年份、季度、類型或系列平均評分篩選。
+- **+1 集** 會補登第一個尚未記錄的集數。整季追完了，可以用 **一鍵看完** 把剩下的集數記在今天，保留原有的觀看日期。
+- 點開系列查看各季的評分和進度。展開進度條後才載入單集明細，可以修改集數、標題和觀看日期。
+- 想回顧某一年看完哪些動畫，切到「已看完」，年份篩選就會從播出年份切換成看完年份。
 
-### 專案結構 (Project Structure)
+### 更新中心
+
+點鈴鐺切換「資料補齊」與「續作推薦」。兩者共用檢查頻率，各自記錄上次檢查日期。可選擇僅手動、每月、每季或每年。**開啟網頁時**才會依序執行到期的檢查，關閉網站後不會在背景定時執行。
+
+| 功能 | 運作方式 |
+| --- | --- |
+| 資料補齊 | 檢查缺少年份、季度或總集數的收藏，順便補查缺少的中文片名。保留已有資料，並列出本次補上的欄位。 |
+| 續作推薦 | 搜尋上一季、當季和接下來兩季的動畫，從新作的前傳關係回查收藏。已收藏或封鎖的作品會跳過，標為棄番的季度也不會用來匹配續作。 |
+
+續作依播出季度分組，預設全部勾選。可以整季選取、取消勾選暫時略過，或按封鎖圖示加入黑名單。送出後，收藏、黑名單與通知會一起更新。
+
+目前的推薦依據是 **AniList 的前傳關係**。例如已收藏第二季，第三季進入搜尋範圍後就可能收到通知。還沒定檔、前傳關係尚未建立，或中間少收藏一季，都可能讓續作暫時找不到。
+
+## 安裝與啟動
+
+需要 Python 3.10 以上和 SQLite 3.35 以上。Python 內建 SQLite 模組。搜尋作品、載入封面和檢查更新時需要網路連線。
+
+先在專案根目錄建立虛擬環境：
+
+```sh
+python -m venv venv
+```
+
+在 Windows PowerShell 啟用：
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+在 macOS 或 Linux 啟用：
+
+```sh
+source venv/bin/activate
+```
+
+安裝套件並啟動。OpenCC 用於轉換中文片名。
+
+```sh
+python -m pip install -r requirements.txt
+python run.py
+```
+
+在瀏覽器開啟 [MyAnime](http://127.0.0.1:8000/)。FastAPI 的互動式 API 文件在 [/docs](http://127.0.0.1:8000/docs)。
+
+### 本機設定與備份
+
+直接執行 `python run.py` 即可使用預設設定。需要調整時，在專案根目錄建立 `.env`。以下範例將刪庫功能保持關閉。
+
+```dotenv
+MYANIME_PORT=8000
+DELETE_DB_PASSWORD=
+```
+
+- `MYANIME_PORT` 決定本機連接埠，變更後請使用對應的網址。
+- `DELETE_DB_PASSWORD` 未設定或留空時，`DELETE /delete_db` 會拒絕執行。設定後須透過 `X-Admin-Key` 傳入相同密碼。**此操作會刪除整個資料庫**，密碼只保護這個端點。請勿將 `.env` 提交到版本庫。
+- 首次啟動會在專案根目錄建立 `myanime.db`。備份前請先關閉伺服器，再複製這個檔案。從 1.0 升級前請先備份並核對資料表結構，啟動程序不會自動遷移全部舊欄位。
+
+## 專案結構
 
 ```text
-myAnime/
-├─ myanimeAPI.py      ← FastAPI app 主程式
-├─ myanime.py         ← 資料庫操作與邏輯(SQL functions)
-├─ README.md
-├─ .gitignore
-├─ requirements.txt
-└─ frontEnd/
-   ├─ index.html
-   ├─ main.css
-   ├─ main.js
-   └─ img/ (找自己喜歡的圖片放進資料夾(請自己創建) 並按照格式命名: img1.jpg(目前可放1-11)
+MyAnime/
+├── run.py                   # 載入本機設定並啟動 Uvicorn
+├── requirements.txt
+├── project/
+│   ├── main.py              # FastAPI 路由、權限檢查與前端頁面
+│   ├── services.py          # 作品搜尋、資料補齊、續作比對與批次收藏
+│   ├── db.py                # SQLite 資料表、查詢與連線管理
+│   ├── model.py             # Pydantic 資料模型
+│   ├── validation.py        # 輸入驗證
+│   ├── *_request.py         # AniList、Bangumi 和 Wikidata
+│   └── archive/             # 停用的舊版路由、查詢和模型
+└── frontEnd/
+    ├── index.html           # 頁面、對話框與範本
+    ├── *.css                # 共用樣式、收藏與探索版面
+    ├── js/                  # 前端功能模組
+    └── archive/             # 舊版前端
 ```
 
-### 安裝與啟動(Installation & Running)
+| 前端功能 | 對應的 `frontEnd/js/` 檔案 |
+| --- | --- |
+| 導覽、共用元件與對話框 | `main.js`、`ui.js`、`dialogs.js` |
+| 收藏、封面與觀看進度 | `library.js`、`library-grid.js`、`poster-season.js` |
+| 探索、季度瀏覽與分頁 | `search.js`、`search-grid.js`、`season-pagination.js` |
+| 片名比對、系列預覽與匯入 | `title-api.js`、`series-preview.js`、`saved-titles.js` |
+| 更新排程、通知與續作選取 | `season-updates.js` |
 
-```bash
-python -m venv venv
-# Windows
-venv\Scripts\activate
-# Mac/Linux
-source venv/bin/activate
+## 關於這個專案
 
-````
-#### 安裝套件(requirements.txt)
--fastapi, uvicorn
-```bash
-pip install -r requirements.txt
+我從 2025 年 8 月開始學程式，MyAnime 是我的第二個專案。這是一個非商業的個人作品。
 
-```
+**v1.0 的前端**由我自己設計與實作。到了 **v2.0**，前端介面與瀏覽器互動由 ChatGPT 設計與實作，我則專注於後端工程，包括資料模型、SQLite 查詢、API 設計和更新流程。
+
+## 外部 API 與內容聲明
+
+我開發 MyAnime 是為了記錄自己看過的動畫，也透過這個過程學習程式設計。這是個非商業的個人專案，我使用以下第三方服務查詢作品資料。
+
+- **AniList** 提供動畫基本資料、播出資訊、系列關聯和封面連結。[API 使用條款](https://docs.anilist.co/guide/terms-of-use)
+- **Bangumi** 用於搜尋動畫和查詢中文片名。[API 文件](https://github.com/bangumi/api)
+- **Wikidata** 用於依 AniList ID 查詢中文片名。[資料存取規範](https://www.wikidata.org/wiki/Wikidata:Data_access)
+
+我將觀看紀錄與評分儲存在本機的 SQLite 資料庫中。查詢作品資料時，無須連結第三方服務帳號。
+
+我尊重各資料來源的使用條款與智慧財產權。第三方資料、圖片、商標及相關內容的權利均歸各自的權利人所有。
+
+若本專案的功能或內容涉及侵權、不符合相關服務的使用條款，或權利人希望移除特定內容，歡迎與我聯繫。我會儘速配合修改、停用相關功能或移除相關內容。
+
+## 學習資源與致謝
+
+- [SQLite Python 教學](https://www.sqlitetutorial.net/sqlite-python/)協助我學習如何用 Python 操作 SQLite。
+- [彭彭的 YouTube 課程](https://www.youtube.com/@cwpeng-course)協助我學習前端與 FastAPI 的整合。
+- 感謝 ChatGPT 協助解答程式問題，也感謝 Jerry 提供專案想法和程式建議。
+- 舊版前端的照片來自 [Unsplash](https://unsplash.com/)。
+
+### 與 AI 協作的心得
+
+從 v2.0 開始，我和 ChatGPT 的合作有點像兩個人分頭做前後端。我先構思功能、描述想怎麼操作，ChatGPT 把想法做成畫面，再告訴我前端需要哪些資料，我就回頭寫 API。有時候順序會反過來，我先把後端寫好了，接上畫面才發現，回傳的資料格式跟前端預期的不一樣。
+
+我最有收穫的就是這段來回對接的過程。我們會一起追查哪個欄位出了問題，討論該改前端還是後端，改完再試一次。看到原本腦中的想法，經過這樣一來一回，最後變成自己每天都能用的功能，我才真正體會到和 AI 分工能產生的綜效。
+
+## 版本足跡
+
+### v1.0 · 把看過的動畫記下來｜2026 年 2 月
+
+學程式滿半年時，我想看看自己能不能從一張資料表開始，做出一個真的能用的網頁。那時候幾乎是做到哪裡、缺什麼，就去學什麼。我把第一次接觸這些工具的日子留了下來。
+
+| 2026 年 | 那天開始學的東西 |
+| --- | --- |
+| 1 月 5 日 | SQLite，讓每一筆觀看紀錄都能存下來 |
+| 1 月 8 日 | FastAPI，讓網頁可以讀寫資料庫 |
+| 1 月 15 日 | HTML，做出清單和表單 |
+| 1 月 16 日 | JavaScript，讓按鈕真的能操作資料 |
+| 1 月 29 日 | CSS，開始調整頁面的樣子 |
+
+第一版可以手動新增、修改和刪除動畫、季度與單集，也能搜尋、篩選、評分和記錄觀看狀態。
+
+### v2.0 · 從記錄進度到等下一季｜目前進度
+
+2026 年 11 月，我回來繼續改 MyAnime，開始在意每天用它時的小事。看完一集，能不能少按幾下？隔了兩年才出續作的動畫，我還會記得去找嗎？
+
+| 時間 | 這一版的主要變化 |
+| --- | --- |
+| 11 月 | 重新開始開發，整理第一版的收藏、搜尋和觀看流程。 |
+| 12 月 2–12 日 | 重整前後端，串接外部作品資料，加入季度瀏覽、片名比對和系列選擇，減少手動輸入。 |
+| 12 月 16 日 | 加入封面格狀清單、系列側欄、快速記錄與評分顯示，讓常用操作更容易找到。 |
+| 12 月 17–18 日 | 加入更新中心、缺失資料補齊、續作推薦、黑名單與批次收藏，兩種檢查共用排程。 |
 
 
-#### 執行(run)
-```bash
-uvicorn myanimeAPI:app --reload
+最初的設計是從每一部已收藏的動畫出發，逐一查詢是否有續作。當時我的收藏清單中有 398 個候選 ID，光是完成一次搜尋就至少需要發送 398 次 API 請求，也因此遇到了 Too Many Requests 的問題。
 
-```
+後來我試著換個角度思考：如果從即將播出的動畫中，反過來尋找那些前傳已經存在於收藏清單中的作品呢？
 
----
+改用反向搜尋後，在一次涵蓋四個季度的實測中，只需要 9 次 API 請求，就成功比對出 21 部續作，請求次數減少了約 97.7%。
 
-### 專案學習資源(learning Resources/Credits)
-- [SQLite Tutorial](https://www.sqlitetutorial.net/sqlite-python/) – Used for understanding SQLite in Python
-- [彭彭的 YouTube 課程](https://www.youtube.com/@cwpeng-course) – Helped with frontend(HTML, JS, CSS) & backend (FastAPI) integration
-- ChatGPT – Assisted in explaining all my questions
-- Jerry - Provided me ideas for this project and some coding suggestions
+### v3.0 · 下一部想看什麼？｜Planning
 
+現在 MyAnime 已經能幫我找到收藏裡的續作了。那如果是一部我從沒聽過的動畫，它能不能也猜到我會喜歡？這是我想在 v3.0 探索的方向。我打算從自己的觀看紀錄和評分出發，試試機器學習（ML）能怎麼用在動畫推薦和分類上。
 
-### About This Project (2026-02-05)
+- **個人化推薦**。試著從評分、看完和棄番紀錄，找出清單以外可能喜歡的作品。
+- **動畫分類**。看看模型會把哪些作品分在一起，再跟自己心裡的分類比較。
+- **推薦理由**。如果它推薦了一部我從沒想過要看的動畫，我會想知道，是哪幾部看過的作品讓它做出這個選擇？
 
-This is my second project and also serves as my half-year review since I started learning programming in August 2025.  
-
-ost of the skills and knowledge I used were learned **just-in-time**, as I needed them for the project. 
-
-There may still be some bugs, but it's currently workable based on my tests. I might optimize and improve the project over time in the future.  
-
-**My learning journey:**  
-- SQLite: 2026-01-05  
-- FastAPI: 2026-01-08  
-- HTML: 2026-01-15  
-- JavaScript: 2026-01-16  
-- CSS: 2026-01-29
-
-
-**known issues**
-- watchlist does not refresh after CRUD(current resolve -> F5)
-
-
-**await optimise(for myself)**
-- optimise seasons/episodes layout/CRUD options
-- blur search/ status search/ season layout api separate and optimize
-- img/ img related functions optimise or provide some images first
+這些都還是構想，演算法、資料來源和實作範圍都還沒決定。

@@ -9,14 +9,20 @@ __pycache__/
 *.pyo
 
 .venv/
+.env
 venv/
 env/
 
 start_api.bat
 myanime.db
-
+*.db
 .idea/
 .vscode/
 
 # Logs
 *.log
+
+.vscode/
+backups/
+
+TODO.md
