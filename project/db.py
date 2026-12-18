@@ -65,16 +65,23 @@ episode_log = '''CREATE TABLE IF NOT EXISTS episode_log (
 app_setting = '''CREATE TABLE IF NOT EXISTS app_setting (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 last_update_check DATE DEFAULT NULL,
+                last_new_check DATE DEFAULT NULL,
                 frequency TEXT NOT NULL DEFAULT 'QUARTERLY' CHECK (frequency IN ('NEVER','MONTHLY','QUARTERLY','YEARLY'))
 )'''
 
 update_report = '''CREATE TABLE IF NOT EXISTS update_report(
                     id INTEGER PRIMARY KEY,
+                    type TEXT NOT NULL,
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                     content TEXT NOT NULL
 )'''
 
+sequel_blacklist = '''CREATE TABLE IF NOT EXISTS sequel_blacklist(
+                      anilist_id INTEGER PRIMARY KEY UNIQUE NOT NULL,
+                      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+)'''
 
+working_tables = [anime,season_status,episode_log,app_setting,update_report,sequel_blacklist]
 #----------------------------SQL Functions-----------------------------------
 class AnimeDB:
     def __init__(self):
@@ -98,12 +105,8 @@ class AnimeDB:
         is_new = not self.db_path.exists()
 
         with self.get_connection(immediate=True) as conn:
-            conn.execute(anime)
-            conn.execute(season_status)
-            conn.execute(episode_log)
-            conn.execute(app_setting)
-            if any(col[1] == "update_day" for col in conn.execute("PRAGMA table_info(app_setting)")):
-                conn.execute("ALTER TABLE app_setting DROP COLUMN update_day")
+            for table in working_tables:
+                conn.execute(table)
             conn.execute("INSERT OR IGNORE INTO app_setting (id) VALUES (1)")
             conn.execute(update_report)
         return is_new
@@ -191,6 +194,18 @@ class AnimeDB:
             cur.execute(select,(anilist_id,))
             return fetch_all_as_dict(cur)
 
+    def get_series_titles(self):
+        with self.get_connection() as conn:
+            return dict(conn.execute("SELECT id, title FROM anime"))
+
+    def get_all_anilist_id(self,*,connection=None):
+        select = "SELECT anilist_id, anime_id FROM season_status"
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
+            cur = conn.cursor()
+            res = cur.execute(select).fetchall()
+            return {anilist_id:anime_id for anilist_id,anime_id in res}
+
+
 # ----------------------------episode_log-----------------------------------
     def episode_log_get_or_create(self, data: EpisodeLog):
         insert = (
@@ -254,44 +269,24 @@ class AnimeDB:
             cur.execute(select)
             res = fetch_all_as_dict(cur)[0]
 
-        last_update_check = date.fromisoformat(res["last_update_check"]) if res["last_update_check"] else None
-        frequency = res["frequency"]
+        interval = {"MONTHLY": 1, "QUARTERLY": 3, "YEARLY": 12}.get(res["frequency"])
 
-        if frequency == "NEVER":
-            res["update_required"] = False
-            res["next_update"] = None
+        def schedule(last_check):
+            if not interval:
+                return False, None
+            if not last_check:
+                return True, t_day
+            start_month = (t_day.month - 1) // interval * interval
+            period_start = date(t_day.year, start_month + 1, 1)
+            year_offset, month = divmod(start_month + interval, 12)
+            next_check = date(t_day.year + year_offset, month + 1, 1)
+            return date.fromisoformat(last_check) < period_start, next_check
 
-        elif not last_update_check:
-            res["update_required"] = True
-            res["next_update"] = t_day
-
-        elif frequency == "YEARLY":
-            res["update_required"] = (last_update_check.year < t_day.year)
-            res["next_update"] = date(t_day.year + 1, 1, 1)
-
-        elif frequency == "QUARTERLY":
-            current_quarter = (t_day.month - 1) // 3 + 1
-            last_quarter = (last_update_check.month - 1) // 3 + 1
-
-            res["update_required"] = ((last_update_check.year, last_quarter) < (t_day.year, current_quarter))
-
-            if current_quarter == 4:
-                res["next_update"] = date(t_day.year + 1, 1, 1)
-            else:
-                res["next_update"] = date(t_day.year, current_quarter * 3 + 1, 1)
-
-        else: #monthly
-            res["update_required"] = ((last_update_check.year,last_update_check.month) < (t_day.year,t_day.month))
-            if t_day.month >= 12:
-                d = date(t_day.year + 1, 1, 1)
-            else:
-                d = date(t_day.year, t_day.month + 1, 1)
-
-            res["next_update"] = d
-
+        res["update_required"], res["next_update"] = schedule(res["last_update_check"])
+        res["sequel_required"], res["next_sequel"] = schedule(res["last_new_check"])
         return res
 
-    def update_app_setting(self,freq:AppSettingUpdate):
+    def update_app_setting_frequency(self,freq:AppSettingUpdate):
         freq_option = ["NEVER","MONTHLY","QUARTERLY","YEARLY"]
         if freq.frequency not in freq_option:
             return False
@@ -302,33 +297,59 @@ class AnimeDB:
             res = cur.rowcount > 0
         return res
 
-    def update_last_update_check(self, *, connection=None) -> bool:
-        update = "UPDATE app_setting SET last_update_check = ? WHERE id = 1"
+    def update_app_setting_check(self,col, *, connection=None) -> bool:
+        update = f"UPDATE app_setting SET {col} = ? WHERE id = 1"
         with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
             return conn.execute(update,(date.today().isoformat(),)).rowcount > 0
 
+
+
 # --------------------------update_report-------------------------------------
-    def get_update_report(self):
-        select = "SELECT * from update_report ORDER BY created_at DESC, id DESC"
-        with self.get_connection() as conn:
-            res = fetch_all_as_dict(conn.execute(select))
+    def get_update_report(self, report_id: int | None = None, *, connection=None) -> list[dict] | dict | None:
+        if report_id is None:
+            select = "SELECT * FROM update_report ORDER BY created_at DESC, id DESC"
+            params = ()
+        else:
+            select = "SELECT * FROM update_report WHERE id = ?"
+            params = (report_id,)
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
+            res = fetch_all_as_dict(conn.execute(select, params))
 
         for row in res:
             row["content"] = json.loads(row["content"])
 
+        if report_id is not None:
+            return res[0] if res else None
         return res
 
     def insert_update_report(self, data: UpdateReport, *, connection=None):
-        insert = "INSERT INTO update_report (content) VALUES (?)"
+        insert = "INSERT INTO update_report (type, content) VALUES (?,?)"
 
         with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
-            return conn.execute(insert, (json.dumps(data.content, ensure_ascii=False),)).lastrowid
+            return conn.execute(insert, (data.type,json.dumps(data.content, ensure_ascii=False))).lastrowid
 
-    def delete_update_report(self, data_id: int) -> bool:
+    def delete_update_report(self, data_id: int, *, connection=None) -> bool:
         delete = "DELETE FROM update_report WHERE id = ?"
 
-        with self.get_connection() as conn:
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
             return conn.execute(delete,(data_id,)).rowcount > 0
+
+# --------------------------sequel_blacklist-------------------------------------
+    def get_sequel_blacklist(self,*,connection=None):
+        select = "SELECT anilist_id FROM sequel_blacklist"
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
+            return [row[0] for row in conn.execute(select)]
+
+    def insert_sequel_blacklist(self,anilist_id,*,connection=None):
+        insert = "INSERT INTO sequel_blacklist (anilist_id) VALUES (?) " \
+                "ON CONFLICT (anilist_id) DO NOTHING"
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
+                    return conn.execute(insert, (anilist_id,)).lastrowid
+
+    def remove_sequel_blacklist(self,anilist_id,*,connection=None):
+        delete = "DELETE FROM sequel_blacklist WHERE anilist_id = ?"
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
+            return conn.execute(delete, (anilist_id,)).rowcount > 0
 
 # ----------------------------read------------------------------------------
     def lookup_anime(self,title=""):
@@ -511,6 +532,13 @@ class AnimeDB:
             res = fetch_all_as_dict(cur)
             return res if res else None
 
+    def get_all_anilist_id_candidate(self,*,connection=None):
+        select = "SELECT anilist_id, anime_id FROM season_status WHERE status IS NOT 'quit'"
+        with (nullcontext(connection) if connection is not None else self.get_connection()) as conn:
+            cur = conn.cursor()
+            res = cur.execute(select).fetchall()
+            return {anilist_id: anime_id for anilist_id, anime_id in res}
+
 #----------------------------others-----------------------------------------
     def count_status(self, status: WatchStatus):
         select = "SELECT COUNT(*) FROM season_status WHERE status = ?"
@@ -573,4 +601,6 @@ def fetch_all_as_dict(cur):
 
 #----------------------------testing-----------------------------------------
 if __name__ == "__main__":
-    pass
+    db = AnimeDB()
+    res = db.get_all_anilist_id_candidate()
+    print(next(iter(res.items()), None))

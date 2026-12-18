@@ -19,7 +19,7 @@ from .wikidata_request import get_chinese_titles
 from .model import (
     Anime, AnimeResolveQuery, AnimeUpdate, EpisodeCountQuery, EpisodeFilters,
     EpisodeLog, EpisodeLogUpdate, SeasonFilters, SeasonStatus, SeasonStatusUpdate,AppSettingUpdate,
-    UpdateReport
+    UpdateReport, AniListSeasonData, AnimeTitleLookup
 )
 
 #2026-01-08
@@ -242,11 +242,6 @@ def lookup_seasonal_anime(
         raise HTTPException(status_code=502, detail="Unable to load AniList season") from error
 
 
-class AnimeTitleLookup(BaseModel):
-    id: int
-    native: str | None = None
-
-
 @app.post("/lookup/anime_chinese_titles")
 def lookup_anime_chinese_titles(
     entries: Annotated[list[AnimeTitleLookup], Body(min_length=1, max_length=50)],
@@ -348,12 +343,72 @@ def update_missing_season_info():
                 "updates": updates,
             })
         if res:
-            if not db.insert_update_report(UpdateReport(content=res), connection=conn):
+            if not db.insert_update_report(UpdateReport(type="update",content=res), connection=conn):
                 raise RuntimeError("Failed to save update report")
-        if not db.update_last_update_check(connection=conn):
+        if not db.update_app_setting_check(col="last_update_check",connection=conn):
             raise RuntimeError("Failed to update last check")
 
     return res
+
+@app.post("/update_new_season")
+def update_new_season():
+    blacklist = db.get_sequel_blacklist()
+    in_db = db.get_all_anilist_id()
+    candidate = db.get_all_anilist_id_candidate()
+    response = SearchAnimeService().reverse_search_sequel(in_db=in_db,
+                                                        candidate=candidate,
+                                                        blacklist=blacklist)
+    if response:
+        series = db.get_series_titles()
+        entries = [{"id": row["id"], "title": {"native": row["title_jp"]}} for row in response]
+        try:
+            project.anilist_request.get_anime_chinese(entries)
+        except RequestException:
+            pass
+        for row, entry in zip(response, entries):
+            row["anime_title"] = series.get(row["anime_id"])
+            row["title"] = entry["title"].get("chinese") or row.get("title")
+    with db.get_connection(immediate=True) as conn:
+        if response:
+            if not db.insert_update_report(UpdateReport(type="new",content=response), connection=conn):
+                raise RuntimeError("Failed to save update report")
+        if not db.update_app_setting_check(col="last_new_check",connection=conn):
+            raise RuntimeError("Failed to update last check")
+    return response
+
+class SequelSelection(BaseModel):
+    selected: set[int]
+    blacklist: set[int]
+
+
+@app.post("/update_report/{report_id}/apply")
+def apply_sequel_report(report_id: int, choices: SequelSelection):
+    with db.get_connection(immediate=True) as conn:
+        report = db.get_update_report(report_id, connection=conn)
+        if report is None or report["type"] != "new":
+            raise HTTPException(404, "Report already handled or unavailable")
+        items = {row["id"]: row for row in report["content"]}
+        if choices.selected & choices.blacklist or not (choices.selected | choices.blacklist) <= items.keys():
+            raise HTTPException(422, "Invalid sequel selection")
+
+        existing = db.get_all_anilist_id(connection=conn)
+        blocked = set(db.get_sequel_blacklist(connection=conn))
+        added = ignored = 0
+        for media_id in choices.selected - blocked - existing.keys():
+            row = items[media_id]
+            if row["anime_id"] not in existing.values():
+                raise HTTPException(409, "Series no longer in library")
+            season = SeasonStatus.from_anilist(AniListSeasonData.model_validate(row), row["anime_id"])
+            saved, _ = db.season_status_get_or_create(season, connection=conn)
+            if not saved:
+                raise HTTPException(409, "Season could not be saved")
+            added += 1
+        for media_id in choices.blacklist - blocked - existing.keys():
+            db.insert_sequel_blacklist(media_id, connection=conn)
+            ignored += 1
+        db.delete_update_report(report_id, connection=conn)
+    return {"added": added, "blocked": ignored}
+
 
 @app.get("/app_setting")
 def app_setting():
@@ -361,15 +416,32 @@ def app_setting():
 
 @app.patch("/app_setting")
 def patch_app_setting(data: AppSettingUpdate):
-    return db.update_app_setting(data)
+    return db.update_app_setting_frequency(data)
 
 @app.get("/update_report")
 def update_report():
-    return db.get_update_report()
+    reports = db.get_update_report()
+    missing = [row for report in reports if report["type"] == "new"
+               for row in report["content"] if not row.get("anime_title")]
+    if missing:
+        series = db.get_series_titles()
+        for row in missing:
+            row["anime_title"] = series.get(row["anime_id"])
+    return reports
 
 @app.delete("/update_report/{report_id}")
 def delete_update_report(report_id:int):
     return db.delete_update_report(report_id)
+
+@app.post("/blacklist")
+def insert_blacklist(anilist_id):
+    return db.insert_sequel_blacklist(anilist_id)
+
+@app.delete("/delete_blacklist/{anilist_id}")
+def delete_blacklist(anilist_id):
+    return db.remove_sequel_blacklist(anilist_id)
+
+
 #-----------------staticfiles---------------------------------------
 class FrontendFiles(StaticFiles):
     async def get_response(self, path, scope):

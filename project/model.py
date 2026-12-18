@@ -135,6 +135,11 @@ class EpisodeLogUpdate(EpisodeFilters):
     id: int
 
 
+class AnimeTitleLookup(BaseModel):
+    id: int
+    native: str | None = None
+
+
 class AnimeResolveQuery(BaseModel):
     title: str
     type: str | None = None
@@ -155,6 +160,7 @@ class AppSettingUpdate(BaseModel):
 
 class UpdateReport(BaseModel):
     id:int | None = None
+    type: Literal["update", "new"]
     created_at: datetime | None = None
     content: list[dict]
 

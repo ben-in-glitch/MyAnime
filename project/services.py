@@ -1,16 +1,17 @@
 
 from collections import deque
 from datetime import date
+import time
 import re
 
 if __package__:
     from . import anilist_request as ar
     from . import bangumi_request as br
-    from .model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus,SeasonStatusUpdate
+    from .model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus,SeasonStatusUpdate,SeasonWithAnimeTitle
 else:
     import anilist_request as ar
     import bangumi_request as br
-    from model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus,SeasonStatusUpdate
+    from model import Anime, AniListSeasonData, AnimeUpdate, SeasonStatus,SeasonStatusUpdate,SeasonWithAnimeTitle
 
 class SearchAnimeService:
     def __init__(self):
@@ -98,8 +99,7 @@ class SearchAnimeService:
                 "type": anime["type"],
                 "format": anime["format"],
                 "genres": anime["genres"],
-                "bannerImage": anime.get("bannerImage"),
-                "coverImage": anime.get("coverImage"),
+                "coverImage": anime.get("coverImage")
             })
 
             for edge in edges:
@@ -111,6 +111,57 @@ class SearchAnimeService:
         self.collection.extend(collection)
 
         return self.collection
+
+    def reverse_search_sequel(self, in_db: dict,candidate:dict, *, blacklist: list):
+        t_day = date.today()
+        quarter = (t_day.month - 1) // 3
+        seasons = ("WINTER", "SPRING", "SUMMER", "FALL")
+
+        params = []
+
+        for offset in range(-1, 3):
+            year_offset, index = divmod(quarter + offset, 4)
+            params.append((t_day.year + year_offset, seasons[index]))
+
+        collection = []
+        seen = set(in_db) | set(blacklist)
+        next_request = 0
+        for year, season in params:
+            page = 1
+            while True:
+                delay = next_request - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+                next_request = time.monotonic() + 2.1
+                response = ar.seasonal_anime(year,season,page=page)
+
+                for anime in response.get("media"):
+                    if anime["id"] in seen:
+                        continue
+                    edges = anime.get("relations", {}).get("edges", [])
+                    for edge in edges:
+                        if edge["relationType"] == "PREQUEL" and edge["node"]["type"] == "ANIME" and edge["node"]["id"] in candidate:
+                            collection.append({"id": anime["id"],
+                                                "anime_id": candidate.get(edge["node"]["id"]),
+                                                "title": anime["title"].get("chinese",None),
+                                                "title_jp": anime["title"]["native"],
+                                                "title_en": anime["title"]["english"],
+                                                "seasonYear": anime["seasonYear"],
+                                                "season": anime["season"],
+                                                "episodes": anime["episodes"],
+                                                "status": anime["status"],
+                                                "type": anime["type"],
+                                                "format": anime["format"],
+                                                "genres": anime["genres"],
+                                                "coverImage": anime.get("coverImage")
+                                            })
+                            seen.add(anime["id"])
+                            break
+                if not response["hasNextPage"]:
+                    break
+                page += 1
+
+        return collection
 
     def update_missing_season_info(self, animes:list[SeasonStatus])-> list[SeasonStatusUpdate]:
         new_info = []

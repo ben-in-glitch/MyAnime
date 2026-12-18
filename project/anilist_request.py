@@ -60,7 +60,8 @@ def seasonal_anime(year, season=None, page=None, *, ids_only=False):
           episodes
           status
           genres
-          bannerImage
+          type
+          format
           coverImage { extraLarge large medium }
           relations {
             edges {
@@ -213,10 +214,9 @@ def get_anime_chinese(animes:list[dict]):
     return animes
 
 if __name__ == "__main__":
-  a = search_anime("無職転生 ～異世界行ったら本気だす～ 第2クール")
+  a = search_anime_by_id(108465,include_chinese=False)
   #res = search_anime_by_id(356774)
-  for i in a:
-      print(i["id"])
+  print(a)
     # start = time.time()
     # r = seasonal_anime(2026,"SUMMER")
     # for i in r :
