@@ -88,6 +88,12 @@ export function setCover(root, season, title, release = null) {
   root.innerHTML = cover(season, title);
   const thumbnail = root.querySelector("img");
   if (thumbnail) thumbnail.dataset.previewSrc = season.previewCover || thumbnail.src;
+  if (release && isUpcoming(release)) {
+    const badge = document.createElement("span");
+    badge.className = "upcoming-badge";
+    badge.textContent = "未上映";
+    root.append(badge);
+  }
 }
 
 const coverPreview = byId("search-cover-preview");

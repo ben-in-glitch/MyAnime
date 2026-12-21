@@ -62,7 +62,7 @@ export function setSearchCover(container, season, title) {
   setCover(artwork, {
     cover: image?.large ?? image?.extraLarge ?? image?.medium ?? season.cover,
     previewCover: image?.extraLarge || image?.large || season.previewCover,
-  }, title);
+  }, title, season);
 }
 
 export function setSearchTitles(card, { chinese, native, english }) {

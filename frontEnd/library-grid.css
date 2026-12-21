@@ -75,6 +75,7 @@
 .poster-increment { margin: 0 12px 12px; color: var(--berry); background: var(--pink); }
 .poster-increment:hover:enabled { background: var(--berry); color: white; }
 #library-drawer .search-season { font-weight: 500; text-align: start; }
+.poster-open:has(.poster-rating:not([hidden])) .upcoming-badge { top: 38px; right: 9px; }
 #library-drawer .search-season[aria-current="true"] .timeline-date { color: var(--berry); font-weight: 800; }
 #library-drawer .search-season[aria-current="true"] strong::before { content: "✓ "; color: var(--berry); }
 .season-card-footer {

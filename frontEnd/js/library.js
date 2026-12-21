@@ -19,7 +19,9 @@ import {
   byId,
   cloneTemplate,
   dateToday,
+  disableUpcomingAction,
   field,
+  isUpcoming,
   main,
   matchesTitle,
   meta,
@@ -286,11 +288,17 @@ function createSeasonRow(show, season, matches, initial, hasSeasonFilters) {
   rating.dataset.ratingValue = season.rating;
   rating.innerHTML = options(ratings, season.rating, "尚未評分");
   rating.disabled = pending;
-  row.querySelector('[data-action="increment"]').disabled = pending;
+  const increment = row.querySelector('[data-action="increment"]');
+  const finish = row.querySelector('[data-action="finish"]');
+  increment.disabled = pending;
   const savedEpisodes = season.logs?.filter(log => log.id != null && log.number >= 1 && log.number <= season.total).length
     ?? season.watchedInRange;
-  row.querySelector('[data-action="finish"]').disabled = pending || !season.total ||
+  finish.disabled = pending || !season.total ||
     (season.status === statusLabels.finished && savedEpisodes >= season.total);
+  if (isUpcoming(season)) {
+    disableUpcomingAction(increment);
+    disableUpcomingAction(finish);
+  }
   renderSeasonProgress(row, season, title);
   renderSeasonLogs(row, season);
   return row;
@@ -696,6 +704,7 @@ export function handleLibraryAction(button, render, findSeasons) {
   const targetShow = library.find(item => item.id === id);
   const log = season?.logs?.find(item => item.number === Number(id));
   if (show?.deleting || targetShow?.deleting || (season && pendingSeasonWrites.has(season.id))) return;
+  if ((kind === "increment" || kind === "finish") && (!season || isUpcoming(season))) return;
   switch (kind) {
     case "library-layout":
       closeLibraryDrawer();
