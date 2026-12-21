@@ -3,6 +3,8 @@
  * Build form controls, format watch progress, match titles, and display notifications and cover previews.
  */
 
+import { quotes } from "./quotes.js";
+
 export const main = document.querySelector("#main");
 export const byId = id => document.getElementById(id);
 export const cloneTemplate = id => byId(id).content.firstElementChild.cloneNode(true);
@@ -47,11 +49,26 @@ export function preserveTitleSelection(container, summarySelector) {
   });
 }
 
+function dismissToast() {
+  clearTimeout(toastTimer);
+  toast.hidden = true;
+}
+
+toast.addEventListener("click", dismissToast);
+
 export function notify(message) {
+  // Modal dialogs occupy the browser top layer. Keep the flash visible above them.
+  const modal = document.querySelector("dialog:modal");
+  if (modal && toast.parentElement !== modal) {
+    modal.append(toast);
+    modal.addEventListener("close", () => {
+      if (toast.parentElement === modal) document.body.append(toast);
+    }, { once: true });
+  }
   toast.textContent = message;
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 3600);
+  toastTimer = setTimeout(dismissToast, Math.min(12000, Math.max(3600, message.length * 160)));
 }
 
 export function save(message, refresh) {
@@ -72,7 +89,7 @@ export function disableUpcomingAction(button) {
   button.disabled = true;
   button.classList.add("upcoming-action");
   button.title = "尚未上映";
-  if (button.dataset.action === "increment") button.textContent = "尚未上映";
+  if (button.dataset.action === "increment") button.textContent = quotes.upcoming;
 }
 
 export function setCover(root, season, title, release = null) {

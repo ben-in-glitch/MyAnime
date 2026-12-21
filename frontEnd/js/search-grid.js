@@ -109,7 +109,7 @@ export function setupSearchGrid() {
   document.addEventListener("click", event => {
     if (results.dataset.layout !== "grid") return;
     const card = results.querySelector(".search-card[open]");
-    if (!card || card.contains(event.target) || event.target.closest(".search-summary")) return;
+    if (!card || card.contains(event.target) || event.target.closest(".search-summary, #toast")) return;
     card.open = false;
     hideCoverPreview();
   }, true);

@@ -15,6 +15,7 @@ import {
 } from "./ui.js";
 import { centerTrack, setupTimeline } from "./search-grid.js";
 import { isComplete, nextEpisode } from "./poster-season.js";
+import { quotes } from "./quotes.js";
 
 export const display = { layout: "grid", showId: null, seasonId: null };
 
@@ -51,7 +52,7 @@ export function setupLibraryGrid() {
   const drawer = byId("library-drawer");
   setupTimeline(byId("library-results"));
   document.addEventListener("click", event => {
-    if (drawer.hidden || drawer.contains(event.target) || event.target.closest("dialog, .poster-open")) return;
+    if (drawer.hidden || drawer.contains(event.target) || event.target.closest("dialog, .poster-open, #toast")) return;
     closeLibraryDrawer();
   }, true);
   document.addEventListener("keydown", event => {
@@ -108,7 +109,7 @@ export function libraryPoster(show, season, code, pending, loadSeasonLogs) {
   rating.hidden = average === undefined;
   if (average !== undefined) {
     rating.textContent = `★ ${average}`;
-    rating.title = `系列平均評分 ${average}`;
+    rating.title = `平均評分 ${average}`;
   }
   if (isUpcoming(season)) {
     disableUpcomingAction(increment);
@@ -116,7 +117,7 @@ export function libraryPoster(show, season, code, pending, loadSeasonLogs) {
   }
   const complete = isComplete(season);
   increment.disabled = pending || complete;
-  if (complete) increment.textContent = "✓ 全集已看";
+  if (complete) increment.textContent = quotes.complete;
   const updateHint = episode => {
     const action = complete ? "全集已看" : episode == null ? "下一個未看集數" : `第 ${episode} 集`;
     increment.title = [name, date, action].filter(Boolean).join(" · ");
@@ -159,8 +160,10 @@ export function renderLibraryDrawer(show, seasons, active, row, stats, statusCod
     const item = cloneTemplate("library-season");
     item.dataset.seasonId = season.id;
     item.setAttribute("aria-current", String(active === season));
-    item.querySelector(".timeline-date").textContent =
-      [season.year, season.quarter && `${season.quarter}季`].filter(Boolean).join(" ") || "播出未定";
+    const date = [season.year, season.quarter && `${season.quarter}季`].filter(Boolean).join(" ");
+    const label = item.querySelector(".timeline-date");
+    label.textContent = date || quotes.undated;
+    if (!date) label.title = "播出未定";
     const cover = item.querySelector("[data-cover]");
     setCover(cover, season, season.title, season);
     item.querySelector("strong").textContent = season.title;

@@ -4,6 +4,7 @@
  */
 
 import { catalog, inLibrary, loadSavedAniListIds } from "./library.js";
+import { quotes } from "./quotes.js";
 import { fetchChineseTitleStages } from "./title-api.js";
 import { findLastPage, pageNumbers, SeasonRequestBuffer } from "./season-pagination.js";
 import { releaseKey } from "./saved-titles.js";
@@ -100,8 +101,8 @@ export function explore({ restoringSeasonPage = false } = {}) {
   const loading = isSeasonal ? Boolean(seasonalRequest) && !seasonPage : Boolean(bangumiRequest);
   updateSeasonPagination(isSeasonal);
   byId("seasonal-loading").hidden = !loading;
-  byId("search-loading-text").textContent = isSeasonal ? "正在載入季度動畫…" : "正在搜尋動畫…";
-  byId("search-empty").textContent = (isSeasonal ? seasonalError : bangumiError) || "找不到符合條件的動畫。";
+  byId("search-loading-text").textContent = isSeasonal ? quotes.loading : quotes.searching;
+  byId("search-empty").textContent = (isSeasonal ? seasonalError : bangumiError) || quotes.notFound;
   if (loading || !showResults) {
     byId("search-results").replaceChildren();
     byId("search-count").textContent = "";
@@ -383,7 +384,7 @@ async function loadSeasonPage(page, render, isExplorePage) {
   } catch {
     if (seasonalRequest !== request) return;
     if (changingPage) seasonPaginationMessage = `無法載入第 ${page} 頁，請再試一次。`;
-    else seasonalError = "暫時無法載入季度動畫，請再按一次「查詢」。";
+    else seasonalError = quotes.searchFailed;
   } finally {
     if (seasonalRequest === request) seasonalRequest = undefined;
   }
@@ -468,7 +469,7 @@ export async function searchExternalAnime(title, render, isExplorePage, originAn
     bangumiResults = results.map(result => ({ ...toBangumiCard(result), originAnimeId }));
   } catch {
     if (bangumiRequest !== request) return;
-    bangumiError = "暫時無法搜尋動畫，請再試一次。";
+    bangumiError = quotes.searchFailed;
   } finally {
     if (bangumiRequest === request) {
       bangumiRequest = undefined;

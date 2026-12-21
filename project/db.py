@@ -330,6 +330,17 @@ class AnimeDB:
             return res if res else None
 
     #-------- Episode logs and watch dates --------------------------------
+    def watch_summary(self, day):
+        # Use the viewer's local calendar day, independent of server timezone.
+        with self.get_connection() as conn:
+            total, today, days = conn.execute("""
+                SELECT COUNT(*), COUNT(CASE WHEN watch_date = :day THEN 1 END),
+                       COUNT(DISTINCT CASE WHEN watch_date BETWEEN date(:day, '-6 days')
+                                             AND :day THEN watch_date END)
+                FROM episode_log
+            """, {"day": day.isoformat()}).fetchone()
+        return {"total": total, "today": today, "days": days}
+
     def episode_log_get_or_create(self, data: EpisodeLog):
         insert = (
             "INSERT INTO episode_log (season_status_id, episode, episode_title, watch_date) VALUES (?, ?, ?, ?) "
