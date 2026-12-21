@@ -57,10 +57,18 @@ function dismissToast() {
 toast.addEventListener("click", dismissToast);
 
 export function notify(message) {
+  // Modal dialogs occupy the browser top layer. Keep the flash visible above them.
+  const modal = document.querySelector("dialog:modal");
+  if (modal && toast.parentElement !== modal) {
+    modal.append(toast);
+    modal.addEventListener("close", () => {
+      if (toast.parentElement === modal) document.body.append(toast);
+    }, { once: true });
+  }
   toast.textContent = message;
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(dismissToast, 3600);
+  toastTimer = setTimeout(dismissToast, Math.min(12000, Math.max(3600, message.length * 160)));
 }
 
 export function save(message, refresh) {

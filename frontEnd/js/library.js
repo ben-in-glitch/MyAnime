@@ -13,7 +13,7 @@ import {
 } from "./library-grid.js";
 import { confirm, openEditor } from "./dialogs.js";
 import { nextEpisode, representativeSeason } from "./poster-season.js";
-import { finishMessage, incrementMessage, quotes, ratingMessage } from "./quotes.js";
+import { collectionMessage, collectionSnapshot, statusMessage, watchMessage, finishMessage, incrementMessage, quotes, ratingMessage } from "./quotes.js";
 import {
   anilistQuarters,
   byId,
@@ -259,7 +259,7 @@ function markFilterChange(row, season, matches, initial) {
   const change = row.querySelector("[data-filter-change]");
   if (previousStatus && !matches.includes(season)) {
     change.hidden = false;
-    change.textContent = previousStatus !== season.status ? `已移至「${season.status}」` : "你再找找";
+    change.textContent = previousStatus !== season.status ? `已移至「${season.status}」` : "已不符合目前篩選";
   }
 }
 
@@ -552,8 +552,21 @@ function reportWrite(promise) {
   promise.catch(error => notify(error.message));
 }
 
+function watchContext(season) {
+  const show = library.find(item => item.seasons.includes(season));
+  const previous = season.status;
+  const lastDate = show.seasons.map(s => s.lastWatchDate).filter(Boolean).sort().at(-1);
+  const before = collectionSnapshot(library);
+  return (added, todayAdded, batch) => watchMessage({
+    show, previous, lastDate, added, todayAdded, batch,
+    finished: season.status === statusLabels.finished,
+    cleared: before.waiting && !collectionSnapshot(library).waiting,
+  });
+}
+
 async function addWatchLog(season, values, onAdded = () => "又看了一集") {
   const path = `/seasons/${season.seasonStatusId}/episodes`;
+  const messageFor = watchContext(season);
   const result = await writeLibrary(path, "POST", {
     episode: values.number, title: values.title, watch_date: values.date,
   });
@@ -571,7 +584,8 @@ async function addWatchLog(season, values, onAdded = () => "又看了一集") {
     return "觀看紀錄已儲存，請重新載入以確認觀看狀態";
   }
   if (!result.res) return quotes.duplicateLog;
-  return season.status === statusLabels.finished ? quotes.finished : onAdded();
+  return await messageFor(1, Number(result.watch_date === dateToday()), false)
+    || (season.status === statusLabels.finished ? quotes.finished : onAdded());
 }
 
 async function finishSeason(season, render) {
@@ -583,6 +597,8 @@ async function finishSeason(season, render) {
   const path = `/seasons/${season.seasonStatusId}/episodes`;
   const localLogs = new Map((season.logs ?? []).map(log => [log.number, log]));
   const watchDate = dateToday();
+  const messageFor = watchContext(season);
+  let added = 0, todayAdded = 0;
   let recorded;
   let message;
   try {
@@ -596,6 +612,8 @@ async function finishSeason(season, render) {
       });
       if (result.episode_log_id == null) throw new Error(`${quotes.saveFailed} 無法儲存第 ${episode} 集`);
       if (result.res) {
+        added++;
+        if (result.watch_date === watchDate) todayAdded++;
         recorded.set(episode, { id: result.episode_log_id, number: episode, title: result.title, date: result.watch_date });
       } else {
         const rows = await fetchLibraryRows(path);
@@ -606,7 +624,7 @@ async function finishSeason(season, render) {
     }
     await patchSeason(season, { status: "finished" });
     season.status = statusLabels.finished;
-    message = finishMessage();
+    message = (added && await messageFor(added, todayAdded, true)) || finishMessage();
   } catch (error) {
     message = `未能完成整季補登：${error.message}。已儲存的集數會保留。`;
   } finally {
@@ -782,12 +800,13 @@ export function handleLibraryAction(button, render, findSeasons) {
         reportWrite(withSeasonWrite(season, render, async () => {
           await deleteLibraryItem(`/seasons/${season.seasonStatusId}`,
             status => status === "season status deleted successfully", "無法刪除本季");
+          const before = collectionSnapshot(library);
           show.seasons = show.seasons.filter(item => item !== season);
           if (show.cover === season.cover) {
             show.cover = [...show.seasons].sort((a, b) => (a.seasonStatusId ?? Infinity) - (b.seasonStatusId ?? Infinity))[0]?.cover;
           }
           savedOwners.delete(season.id);
-          notify(quotes.deleteSeason);
+          notify(collectionMessage(before, library) || quotes.deleteSeason);
         }));
       });
       break;
@@ -822,10 +841,11 @@ async function deleteShow(show, render) {
   try {
     await deleteLibraryItem(`/anime/${show.animeId}`,
       status => status?.endsWith(" was deleted successfully"), "無法刪除作品");
+    const before = collectionSnapshot(library);
     show.deleted = true;
     library = library.filter(item => item !== show);
     show.seasons.forEach(season => savedOwners.delete(season.id));
-    save(quotes.deleteShow, render);
+    save(collectionMessage(before, library) || quotes.deleteShow, render);
   } finally {
     show.deleting = false;
   }
@@ -848,12 +868,16 @@ export async function handleLibraryChange(control, render) {
   pendingSeasonWrites.add(season.id);
   render();
   try {
+    const previous = season.status;
+    const before = collectionSnapshot(library);
     await patchSeason(season, fields);
     season[isStatus ? "status" : "rating"] = value;
     if (!isStatus) notify(ratingMessage(fields.rate, show.title || season.title || "無名作品"));
-    else if (fields.status === "quit") notify(quotes.quit);
-    else if (fields.status === "finished") notify(quotes.finished);
-    else notify(quotes.saved);
+    else {
+      const special = statusMessage(show, previous, value, season.addedAt);
+      notify(special || collectionMessage(before, library)
+        || (fields.status === "quit" ? quotes.quit : fields.status === "finished" ? quotes.finished : quotes.saved));
+    }
   } catch (error) {
     notify(error.message);
   } finally {

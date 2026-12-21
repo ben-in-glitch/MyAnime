@@ -713,7 +713,7 @@ th { background: #fbf1f6; }
 dialog { width: min(440px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 16px; color: var(--ink); padding: 1.4rem; }
 dialog::backdrop { background: #34243370; }
 .dialog-actions { justify-content: flex-end; margin-top: 1.25rem; }
-.toast { position: fixed; right: 1rem; bottom: 1rem; margin: 0; z-index: 2; border: 0; border-radius: 10px; background: var(--ink); color: white; padding: .65rem 1rem; font: inherit; text-align: start; }
+.toast { max-width: min(28rem, calc(100vw - 2rem)); overflow-wrap: anywhere; white-space: normal; position: fixed; right: 1rem; bottom: 1rem; margin: 0; z-index: 2; border: 0; border-radius: 10px; background: var(--ink); color: white; padding: .65rem 1rem; font: inherit; text-align: start; }
 #back-to-top {
   width: 42px;
   height: 42px;

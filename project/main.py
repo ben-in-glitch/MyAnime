@@ -1,5 +1,6 @@
 import os
 import secrets
+from datetime import date
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
@@ -154,6 +155,11 @@ def resolve_season(season_id):
 
 
 #-------- Episode logs ------------------------------------------------
+@app.get("/lookup/watch-summary")
+def watch_summary(day: date):
+    return db.watch_summary(day)
+
+
 @app.get("/seasons/{season_status_id}/episodes")
 def list_episodes(season_status_id: int):
     return db.lookup_episode_log(EpisodeFilters(season_status_id=season_status_id))

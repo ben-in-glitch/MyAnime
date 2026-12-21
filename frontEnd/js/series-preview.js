@@ -3,7 +3,7 @@
  * Match Bangumi titles to AniList, load related seasons, and add selected entries to the library.
  */
 
-import { quotes } from "./quotes.js";
+import { collectionMessage, collectionSnapshot, quotes } from "./quotes.js";
 import {
   applyLibraryFilter,
   catalog,
@@ -194,7 +194,7 @@ async function loadSeriesPreview(card, seasonalResults, matchedChineseTitle) {
   }
 
   const entries = await response.json();
-  if (!entries.length) throw new Error(quotes.notFound);
+  if (!entries.length) throw new Error("找不到系列資訊");
   if (!card.isConnected || !card.open) return false;
 
   const knownTitles = new Map(seasonalResults.map(anime => [anime.id, anime.title.chinese]));
@@ -290,7 +290,7 @@ async function openSeriesPreview(card, rows, bangumiResults, seasonalResults, se
   try {
     if (!card.isConnected || !card.open) return;
     if (seasonRequests) {
-      rows.textContent = "緩衝中，請緩緩...";
+      rows.textContent = "等待分頁查詢完成，稍後自動載入系列…";
       if (!await seasonRequests.waitForSeries(() => card.isConnected && card.open)) return;
     }
 
@@ -308,7 +308,7 @@ async function openSeriesPreview(card, rows, bangumiResults, seasonalResults, se
 
       showAniListMatch(card, match, alternatives);
       if (!match) {
-        rows.textContent = `查無作品，請查看比對結果。(${quotes.notFound}) `;
+        rows.textContent = "找不到相符的 AniList 作品，請查看比對結果。";
         card.dataset.seriesState = "loaded";
         return;
       }
@@ -375,6 +375,7 @@ export async function importSelectedSeasons(form, data) {
   form.dataset.importing = "true";
   updateImportButton(form);
 
+  const before = collectionSnapshot(library);
   let added = 0;
   const failures = [];
   try {
@@ -430,7 +431,7 @@ export async function importSelectedSeasons(form, data) {
         });
         if (!result.res) throw new Error(`${quotes.saveFailed} ${result.status || ""}`.trim());
         show.seasons.push(tracked({
-          ...season, cover, seasonStatusId: result.season_status_id,
+          ...season, cover, addedAt: Date.now(), seasonStatusId: result.season_status_id,
           pendingOrder: result.season_status_id == null ? ++pendingImportOrder : undefined,
         }));
         if (!library.includes(show)) library.push(show);
@@ -451,7 +452,7 @@ export async function importSelectedSeasons(form, data) {
   if (added) applyLibraryFilter({ title: "", year: "", finishedYear: "", quarter: "", type: "", rating: "", status: "待看" });
   const message = failures.length
     ? `已加入 ${added} 個項目。未儲存：${failures.join("、")}。可再次送出重試。`
-    : added ? `已加入 ${added} 個項目。 ${quotes.added}` : quotes.duplicate;
+    : added ? `已加入 ${added} 個項目。 ${collectionMessage(before, library) || quotes.added}` : quotes.duplicate;
   notify(message);
   const card = form.closest(".search-card");
   if (!failures.length && card?.open && !inPosterGrid(card)) card.querySelector("summary").focus();

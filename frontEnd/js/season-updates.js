@@ -3,7 +3,9 @@
  * Run scheduled or manual checks, display reports, and submit collection and blacklist choices.
  */
 
-import { quotes } from "./quotes.js";
+import { collectionMessage, collectionSnapshot, quotes } from "./quotes.js";
+import { library } from "./library.js";
+import { notify } from "./ui.js";
 
 const reportColumns = [
   ["air_year", "上映年份"],
@@ -51,7 +53,7 @@ export function setupSeasonUpdates(reloadLibrary) {
   const dialog = byId("update-dialog");
   const leave = dialog.querySelector(".dialog-actions button");
   leave.textContent = quotes.leave;
-  leave.setAttribute("aria-label", `${quotes.leave}（離開）`);
+  leave.setAttribute("aria-label", quotes.leave);
   const frequency = byId("update-frequency");
   const feedback = byId("update-feedback");
   const now = byId("update-now");
@@ -80,8 +82,8 @@ export function setupSeasonUpdates(reloadLibrary) {
     bell.setAttribute("aria-busy", String(checking));
     bell.classList.toggle("unread", unread && !checking);
     bell.classList.toggle("due", due && !checking && !unread);
-    bell.title = checking ? "情報商人正在蒐集消息…" : unread ? quotes.unread
-      : due ? "情報商人來訪了！" : "情報商人";
+    bell.title = checking ? "正在檢查更新…" : unread ? quotes.unread
+      : due ? "已到檢查日期" : "情報商人";
     bell.setAttribute("aria-label", unread && !checking ? `情報商人有未讀通知。${bell.title}` : bell.title);
   }
 
@@ -95,12 +97,12 @@ export function setupSeasonUpdates(reloadLibrary) {
     try {
       const settings = await request("/app_setting");
       savedFrequency = settings.frequency;
-      byId("sequel-last").textContent = settings.last_new_check || "尚未來訪";
+      byId("sequel-last").textContent = settings.last_new_check || "尚未檢查";
       frequency.value = savedFrequency;
       infoDue = settings.update_required;
       sequelDue = settings.sequel_required;
-      const nextLabel = (required, next) => savedFrequency === "NEVER" ? "等你召喚" : required ? "已抵達" : next;
-      byId("update-last").textContent = settings.last_update_check || "尚未來訪";
+      const nextLabel = (required, next) => savedFrequency === "NEVER" ? "已停用" : required ? "已到期" : next;
+      byId("update-last").textContent = settings.last_update_check || "尚未檢查";
       byId("update-next").textContent = nextLabel(infoDue, settings.next_update);
       byId("sequel-next").textContent = nextLabel(sequelDue, settings.next_sequel);
       syncBell();
@@ -109,7 +111,7 @@ export function setupSeasonUpdates(reloadLibrary) {
       console.warn(error);
       byId("update-next").textContent = "—";
       byId("sequel-next").textContent = "—";
-      feedback.textContent = "讀不到來訪安排，請重新整理頁面。";
+      feedback.textContent = "無法讀取最新設定，請重新整理頁面。";
       return false;
     }
   }
@@ -138,7 +140,7 @@ export function setupSeasonUpdates(reloadLibrary) {
     table.createTBody().append(...report.content.map(renderUpdate));
     const acknowledge = document.createElement("button");
     acknowledge.type = "button";
-    acknowledge.textContent = "好的peko";
+    acknowledge.textContent = "我知道了";
     acknowledge.addEventListener("click", async () => {
       acknowledge.disabled = true;
       try {
@@ -147,7 +149,7 @@ export function setupSeasonUpdates(reloadLibrary) {
         await loadReports();
       } catch (error) {
         console.warn(error);
-        reportStatus.textContent = "收不到你的回音，請再試一次。";
+        reportStatus.textContent = "無法確認已讀，請再試一次。";
       } finally {
         acknowledge.disabled = false;
       }
@@ -263,16 +265,18 @@ export function setupSeasonUpdates(reloadLibrary) {
         });
         card.remove();
         feedback.textContent = `已收藏 ${result.added} 部，加入黑名單 ${result.blocked} 部。`;
-        if (result.blocked) feedback.textContent += " " + quotes.blacklist;
-        else if (result.added) feedback.textContent += " " + quotes.added;
+        const before = collectionSnapshot(library);
         await loadReports();
         if (result.added) {
           try { await reloadLibrary(); }
-          catch { feedback.textContent += " 請重新整理收藏庫。"; }
+          catch { feedback.textContent += " 請重新整理收藏庫。"; return; }
+        }
+        if (result.added || result.blocked) {
+          notify(collectionMessage(before, library) || (result.blocked ? quotes.blacklist : quotes.added));
         }
       } catch (error) {
         console.warn(error);
-        feedback.textContent = "回信還沒到，請重新開啟情報商人確認結果。";
+        feedback.textContent = "無法確認送出結果，請重新開啟情報商人確認結果。";
         card.inert = false;
         submit.disabled = false;
       }
@@ -298,7 +302,7 @@ export function setupSeasonUpdates(reloadLibrary) {
       if (!card.hidden) count++;
     }
     results.scrollTop = 0;
-    reportStatus.textContent = count ? "" : "沒有新資訊了 — 雪融化之後會變成什麼？會變成春天。";
+    reportStatus.textContent = count ? "" : "目前沒有未讀通知";
   }
   for (const tab of [infoTab, sequelTab]) {
     tab.onclick = () => {
@@ -337,7 +341,7 @@ export function setupSeasonUpdates(reloadLibrary) {
     } catch (error) {
       if (version !== reportVersion) return;
       console.warn(error);
-      reportStatus.textContent = "情報沒送到，請重新開啟情報商人。";
+      reportStatus.textContent = "無法取得最新通知，請重新開啟情報商人。";
     }
   }
 
@@ -362,7 +366,7 @@ export function setupSeasonUpdates(reloadLibrary) {
 
   frequency.addEventListener("change", async () => {
     setBusy(true);
-    feedback.textContent = "正在安排來訪…";
+    feedback.textContent = "儲存中…";
     const value = frequency.value;
     try {
       const saved = await request("/app_setting", {
@@ -372,14 +376,14 @@ export function setupSeasonUpdates(reloadLibrary) {
       });
       if (saved !== true) throw new Error("Setting was not saved");
       savedFrequency = value;
-      feedback.textContent = "來訪安排，我記下了。";
+      feedback.textContent = "已儲存更新頻率。";
       if (await loadSettings() && (infoDue || sequelDue)) {
-        feedback.textContent = "記下了，下次開啟時我就去打聽。";
+        feedback.textContent = "已儲存。下次開啟時會自動檢查到期的項目。";
       }
     } catch (error) {
       console.warn(error);
       frequency.value = savedFrequency;
-      feedback.textContent = "沒能記下來訪頻率，請再試一次。";
+      feedback.textContent = "頻率儲存失敗，請再試一次。";
     } finally {
       setBusy(false);
     }
@@ -394,23 +398,24 @@ export function setupSeasonUpdates(reloadLibrary) {
       messages[Number(sequels)] = text;
       if (showingSequels === sequels) summary.textContent = text;
     };
-    status(sequels ? quotes.searchingSequels : "正在翻查檔案，稍後再來吧。");
+    status(sequels ? quotes.searchingSequels : "正在比對 AniList 資料，可關閉視窗繼續使用。");
     try {
       const path = sequels ? "/update_new_season" : "/update_missing_season_info";
       const rows = await request(path, { method: "POST" });
-      status(!sequels && rows.length ? `替你補全了 ${rows.length} 筆動畫資料。` : "");
+      if (sequels) status(rows.length ? "" : "沒有找到新續作。");
+      else status(rows.length ? `已補齊 ${rows.length} 筆動畫資料。` : "檢查完成，目前沒有可補齊的資料。");
       if (rows.length) unread = true;
       await Promise.all([loadSettings(), loadReports()]);
       if (!sequels && rows.length) {
         try {
           await reloadLibrary();
         } catch {
-          status("檔案補好了，請重新整理清單。");
+          status("資料已補齊，請重新整理清單。");
         }
       }
     } catch (error) {
       console.warn(error);
-      status(sequels ? "打聽續作時斷了線，請稍後再試。" : "檔案沒能補全，請稍後再試。");
+      status(sequels ? "續作搜尋失敗，請稍後再試。" : "資料更新失敗，請稍後再試。");
     } finally {
       checking = false;
       syncBell();
